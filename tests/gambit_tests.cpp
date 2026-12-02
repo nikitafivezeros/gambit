@@ -14,7 +14,7 @@ private slots:
     void startingPositionFen()
     {
         Backend backend;
-        QCOMPARE(backend.fen(), QString("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1"));
+        QCOMPARE(backend.fen(), QString("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"));
         QCOMPARE(backend.pieceAt(0), QString("r"));
         QCOMPARE(backend.pieceAt(63), QString("R"));
     }
@@ -28,8 +28,7 @@ private slots:
         QVERIFY(Backend::parseFen(fen, board, side, error));
         QVERIFY(error.isEmpty());
         QCOMPARE(side, false);
-        QCOMPARE(Backend::boardToFen(board, side),
-                 QString("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b - - 0 1"));
+        QCOMPARE(Backend::boardToFen(board, side, "KQkq", -1, 4, 4), fen);
     }
 
     void fenRejectsBadInput()
@@ -140,6 +139,141 @@ private slots:
         QCOMPARE(backend.whiteToMove(), false);
         backend.undo();
         QCOMPARE(backend.whiteToMove(), true);
+    }
+
+    void startposHas20LegalMoves()
+    {
+        QCOMPARE(Backend::legalMoves(Backend::startingBoard(), true, "KQkq", -1).size(), 20);
+    }
+
+    void foolsMateIsMate()
+    {
+        QString board = Backend::startingBoard();
+        QString castling = "KQkq";
+        int ep = -1, half = 0, full = 1;
+        bool white = true;
+        const QStringList seq = {"f2f3", "e7e5", "g2g4", "d8h4"};
+        for (const QString &uci : seq) {
+            const int from = (8 - (uci.at(1).digitValue())) * 8 + (uci.at(0).toLatin1() - 'a');
+            const int to = (8 - (uci.at(3).digitValue())) * 8 + (uci.at(2).toLatin1() - 'a');
+            const auto moves = Backend::legalMoves(board, white, castling, ep);
+            bool found = false;
+            for (const auto &m : moves)
+                if (m.from == from && m.to == to) {
+                    board = Backend::applyMove(board, m, white, castling, ep, half, full);
+                    white = !white;
+                    found = true;
+                    break;
+                }
+            QVERIFY(found);
+        }
+        QVERIFY(Backend::legalMoves(board, white, castling, ep).isEmpty());
+        QVERIFY(Backend::inCheck(board, white));
+    }
+
+    void castlingMovesRookAndLosesRights()
+    {
+        QString board;
+        bool side;
+        QString error;
+        QVERIFY(Backend::parseFen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", board, side, error));
+        const auto moves = Backend::legalMoves(board, true, "KQkq", -1);
+        bool shortFound = false, longFound = false;
+        for (const auto &m : moves) {
+            if (m.from == 60 && m.to == 62) shortFound = true;
+            if (m.from == 60 && m.to == 58) longFound = true;
+        }
+        QVERIFY(shortFound);
+        QVERIFY(longFound);
+        QString castling = "KQkq";
+        int ep = -1, half = 0, full = 1;
+        Backend::Move castle{60, 62, QChar(), false, true};
+        const QString next = Backend::applyMove(board, castle, true, castling, ep, half, full);
+        QCOMPARE(next.at(61), QString("R"));
+        QCOMPARE(next.at(63), QString("."));
+        QCOMPARE(castling, QString("kq"));
+    }
+
+    void enPassantCaptures()
+    {
+        QString board;
+        bool side;
+        QString error;
+        QVERIFY(Backend::parseFen("8/8/8/3pP3/8/8/8/8 w - d6 0 1", board, side, error));
+        const int ep = (8 - 6) * 8 + 3;
+        const auto moves = Backend::legalMoves(board, true, "", ep);
+        bool found = false;
+        for (const auto &m : moves)
+            if (m.from == 28 && m.to == 19 && m.ep)
+                found = true;
+        QVERIFY(found);
+        QString castling;
+        int ep2 = -1, half = 0, full = 1;
+        Backend::Move epMove{28, 19, QChar(), true, false};
+        const QString next = Backend::applyMove(board, epMove, true, castling, ep2, half, full);
+        QCOMPARE(next.at(19), QString("P"));
+        QCOMPARE(next.at(27), QString("."));
+    }
+
+    void promotionQueens()
+    {
+        QString board;
+        bool side;
+        QString error;
+        QVERIFY(Backend::parseFen("8/P7/8/8/8/8/8/8 w - - 0 1", board, side, error));
+        const auto moves = Backend::legalMoves(board, true, "", -1);
+        QCOMPARE(moves.size(), 1);
+        QCOMPARE(moves.at(0).promo, QChar('Q'));
+        QString castling;
+        int ep = -1, half = 0, full = 1;
+        const QString next = Backend::applyMove(board, moves.at(0), true, castling, ep, half, full);
+        QCOMPARE(next.at(0), QString("Q"));
+    }
+
+    void stalemateDetected()
+    {
+        QString board;
+        bool side;
+        QString error;
+        QVERIFY(Backend::parseFen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", board, side, error));
+        QVERIFY(Backend::legalMoves(board, false, "", -1).isEmpty());
+        QVERIFY(!Backend::inCheck(board, false));
+    }
+
+    void pinnedRookStaysOnFile()
+    {
+        QString board;
+        bool side;
+        QString error;
+        QVERIFY(Backend::parseFen("4k3/4r3/8/8/8/8/4R3/4K3 w - - 0 1", board, side, error));
+        const auto moves = Backend::legalMoves(board, true, "", -1);
+        for (const auto &m : moves)
+            if (m.from == 52)
+                QCOMPARE(m.to % 8, 4);
+    }
+
+    void insufficientMaterialCases()
+    {
+        auto board = [](const QString &fen) {
+            QString b;
+            bool side;
+            QString error;
+            Backend::parseFen(fen, b, side, error);
+            return b;
+        };
+        QVERIFY(Backend::insufficientMaterial(board("8/8/8/8/8/8/8/K6k w")));
+        QVERIFY(Backend::insufficientMaterial(board("8/8/8/8/8/8/8/KN5k w")));
+        QVERIFY(!Backend::insufficientMaterial(board("8/8/8/8/8/8/8/KR5k w")));
+        QVERIFY(!Backend::insufficientMaterial(board("8/8/8/8/8/8/8/KP5k w")));
+    }
+
+    void levelMapping()
+    {
+        QCOMPARE(Backend::skillForLevel(1), 0);
+        QCOMPARE(Backend::skillForLevel(5), 20);
+        QCOMPARE(Backend::depthForLevel(1), 2);
+        QCOMPARE(Backend::depthForLevel(5), 18);
+        QCOMPARE(Backend::skillForLevel(9), 20);
     }
 
     void themeFallsBack()

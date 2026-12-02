@@ -35,6 +35,13 @@ ApplicationWindow {
     Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.clear() }
     Shortcut { sequence: "T"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleSide() }
     Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.compactWindow() }
+    Shortcut { sequence: "P"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleMode() }
+    Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.newGame() }
+    Shortcut { sequence: "1"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(1) }
+    Shortcut { sequence: "2"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(2) }
+    Shortcut { sequence: "3"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(3) }
+    Shortcut { sequence: "4"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(4) }
+    Shortcut { sequence: "5"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(5) }
     Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible ? win.helpVisible = false : backend.selectPalette("") }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.undo() }
     Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.redo() }
@@ -175,6 +182,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 2
+                visible: backend.mode === "edit"
 
                 Repeater {
                     model: ["P", "N", "B", "R", "Q", "K", "p", "n", "b", "r", "q", "k", "erase"]
@@ -218,6 +226,36 @@ ApplicationWindow {
 
             RowLayout {
                 Layout.fillWidth: true
+                spacing: 6
+                visible: backend.mode === "play"
+
+                Button {
+                    flat: true
+                    text: qsTr("Level %1").arg(backend.level)
+                    font.pixelSize: 12
+                    onClicked: backend.setLevel(backend.level % 5 + 1)
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Engine level (keys 1-5)")
+                }
+                Button {
+                    flat: true
+                    text: backend.humanWhite ? qsTr("You: White") : qsTr("You: Black")
+                    font.pixelSize: 12
+                    onClicked: backend.swapSide()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Swap side (starts a new game)")
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    flat: true
+                    text: qsTr("New game")
+                    font.pixelSize: 12
+                    onClicked: backend.newGame()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
                 spacing: 2
 
                 Rectangle {
@@ -231,10 +269,18 @@ ApplicationWindow {
 
                 Label {
                     Layout.fillWidth: true
-                    text: backend.whiteToMove ? qsTr("White to move") : qsTr("Black to move")
+                    text: backend.status
                     color: theme.foreground
                     font.pixelSize: 12
                     elide: Text.ElideRight
+                }
+
+                ToolButton {
+                    text: backend.mode === "edit" ? qsTr("Play") : qsTr("Edit")
+                    font.pixelSize: 12
+                    onClicked: backend.toggleMode()
+                    ToolTip.visible: hovered
+                    ToolTip.text: backend.mode === "edit" ? qsTr("Play against Stockfish") : qsTr("Free position editor")
                 }
 
                 ToolButton {
@@ -270,6 +316,7 @@ ApplicationWindow {
                 ToolButton {
                     text: "\u2298"
                     font.pixelSize: 16
+                    visible: backend.mode === "edit"
                     onClicked: backend.clear()
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Clear board")
@@ -324,6 +371,9 @@ ApplicationWindow {
                             ["C", qsTr("Clear board")],
                             ["T", qsTr("Side to move")],
                             ["S", qsTr("Compact floating window")],
+                            ["P", qsTr("Play / edit mode")],
+                            ["N", qsTr("New game (play)")],
+                            ["1-5", qsTr("Engine level (play)")],
                             ["Esc", qsTr("Cancel selection")],
                             ["Ctrl+Z", qsTr("Undo")],
                             ["Ctrl+Shift+Z", qsTr("Redo")],

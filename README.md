@@ -27,6 +27,18 @@ controls on screen. `Super+T` floats/tiles it; `S` pops it into a compact
   read; castling/en-passant/counters are normalised to `- - 0 1`). The `⧉`
   button copies the FEN to the clipboard.
 
+## Play against Stockfish
+
+`P` (or the **Play** button) switches from the free editor to a game against
+Stockfish with full rules: legal moves only, castling, en passant, promotion
+(auto-queen), check, checkmate, stalemate and insufficient-material draws.
+Five levels (`1`–`5`, or click the level button) map to Stockfish skill
+0/3/7/13/20 at depth 2/4/8/12/18. **You: White/Black** swaps sides and starts
+a new game; **New game** (`N`) restarts. Undo takes back a whole round
+(your move + the engine's reply). Loading a FEN in play mode starts a game
+from that position. Without Stockfish installed the app says so in the
+window and stays in the editor (`sudo pacman -S stockfish`).
+
 ## Shortcuts
 
 | Key | Action |
@@ -38,6 +50,9 @@ controls on screen. `Super+T` floats/tiles it; `S` pops it into a compact
 | `C` | Clear board |
 | `T` | Switch side to move |
 | `S` | Compact floating window (560×720, centered) |
+| `P` | Play / edit mode |
+| `N` | New game (play mode) |
+| `1`–`5` | Engine level (play mode) |
 | `Esc` | Cancel selection / placement |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` | Redo |
