@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Gambit
+Comment=Minimal chess board for checking positions from a book
+Comment[ru]=Минимальная доска для проверки позиций из книги
+Exec=gambit
+Icon=gambit
+Terminal=false
+Categories=Game;BoardGame;
+Keywords=chess;chessboard;fen;openings;шахматы;дебюты;
+StartupWMClass=gambit

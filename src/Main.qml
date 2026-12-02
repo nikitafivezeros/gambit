@@ -1,0 +1,356 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+    width: 560
+    height: 720
+    minimumWidth: 420
+    minimumHeight: 560
+    visible: true
+    title: "Gambit"
+    color: theme.background
+
+    Material.theme: theme.mode === "light" ? Material.Light : Material.Dark
+    Material.accent: theme.accent
+    Material.roundedScale: theme.radius
+
+    property bool helpVisible: false
+    readonly property color pieceLight: theme.mode === "light" ? theme.background : theme.foreground
+    readonly property color pieceDark: theme.mode === "light" ? theme.foreground : theme.background
+    readonly property color squareLight: theme.background
+    readonly property color squareDark: theme.selection
+
+    function glyph(piece) {
+        const map = { p: "\u265F", n: "\u265E", b: "\u265D", r: "\u265C", q: "\u265B", k: "\u265A" };
+        return map[piece.toLowerCase()] || "";
+    }
+
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: Qt.quit() }
+    Shortcut { sequence: "F"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.flip() }
+    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.reset() }
+    Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.clear() }
+    Shortcut { sequence: "T"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleSide() }
+    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible ? win.helpVisible = false : backend.selectPalette("") }
+    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.undo() }
+    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.redo() }
+
+    // Right-to-left languages mirror the window; the Translator sets the
+    // application's layout direction.
+    Item {
+        anchors.fill: parent
+        LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+        LayoutMirroring.childrenInherit: true
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 10
+
+            Item {
+                id: boardArea
+                Layout.fillWidth: true
+                Layout.preferredHeight: width
+
+                Grid {
+                    anchors.fill: parent
+                    rows: 8
+                    columns: 8
+
+                    Repeater {
+                        model: 64
+
+                        Rectangle {
+                            required property int index
+                            readonly property int row: Math.floor(index / 8)
+                            readonly property int col: index % 8
+                            readonly property int boardIndex: backend.flipped ? (7 - row) * 8 + (7 - col) : index
+                            // Reading fen re-evaluates the piece lookup on every change.
+                            readonly property string piece: backend.fen.length ? backend.pieceAt(boardIndex) : "."
+                            readonly property bool isLast: boardIndex === backend.lastFrom || boardIndex === backend.lastTo
+                            width: boardArea.width / 8
+                            height: boardArea.height / 8
+                            color: (row + col) % 2 === 0 ? win.squareLight : win.squareDark
+                            border.width: boardIndex === backend.selected ? 2 : 0
+                            border.color: theme.accent
+
+                            Rectangle {
+                                anchors.fill: parent
+                                color: theme.accent
+                                opacity: parent.isLast ? 0.3 : 0
+                            }
+
+                            ChessPiece {
+                                anchors.fill: parent
+                                glyph: parent.piece === "." ? "" : win.glyph(parent.piece)
+                                pixelSize: Math.round(parent.height * 0.72)
+                                fill: parent.piece === parent.piece.toUpperCase() ? win.pieceLight : win.pieceDark
+                                rim: parent.piece === parent.piece.toUpperCase() ? win.pieceDark : win.pieceLight
+                            }
+
+                            Text {
+                                visible: parent.col === 0
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.margins: 3
+                                text: backend.flipped ? parent.row + 1 : 8 - parent.row
+                                font.pixelSize: 10
+                                color: (parent.row + parent.col) % 2 === 0 ? win.squareDark : win.squareLight
+                            }
+
+                            Text {
+                                visible: parent.row === 7
+                                anchors.bottom: parent.bottom
+                                anchors.right: parent.right
+                                anchors.margins: 3
+                                text: "abcdefgh".charAt(backend.flipped ? 7 - parent.col : parent.col)
+                                font.pixelSize: 10
+                                color: (parent.row + parent.col) % 2 === 0 ? win.squareDark : win.squareLight
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: function(mouse) {
+                                    if (mouse.button === Qt.RightButton)
+                                        backend.removePiece(parent.boardIndex)
+                                    else
+                                        backend.clickSquare(parent.boardIndex)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                TextField {
+                    id: fenField
+                    Layout.fillWidth: true
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 12
+                    text: backend.fen
+                    placeholderText: qsTr("FEN")
+                    selectByMouse: true
+                    onAccepted: backend.loadFen(text)
+                    Material.roundedScale: Math.min(4, theme.radius)
+                }
+
+                ToolButton {
+                    text: "\u29C9"
+                    font.pixelSize: 16
+                    onClicked: backend.copyFen()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Copy FEN")
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: backend.error !== ""
+                text: backend.error
+                color: theme.red
+                font.pixelSize: 11
+                wrapMode: Text.Wrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                Repeater {
+                    model: ["P", "N", "B", "R", "Q", "K", "p", "n", "b", "r", "q", "k", "erase"]
+
+                    Button {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 34
+                        flat: true
+                        checkable: true
+                        checked: backend.palette === modelData
+                        onClicked: backend.selectPalette(checked ? modelData : "")
+                        ToolTip.visible: hovered
+                        ToolTip.text: modelData === "erase" ? qsTr("Remove piece (right-click)") : ""
+
+                        contentItem: Item {
+                            ChessPiece {
+                                anchors.fill: parent
+                                glyph: modelData === "erase" ? "" : win.glyph(modelData)
+                                pixelSize: 20
+                                fill: modelData === modelData.toUpperCase() ? win.pieceLight : win.pieceDark
+                                rim: modelData === modelData.toUpperCase() ? win.pieceDark : win.pieceLight
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                visible: modelData === "erase"
+                                text: "\u2715"
+                                font.pixelSize: 14
+                                color: theme.foreground
+                            }
+                        }
+
+                        background: Rectangle {
+                            color: parent.checked ? theme.accent : "transparent"
+                            opacity: parent.checked ? 0.3 : 1
+                            radius: Math.min(4, theme.radius)
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                Rectangle {
+                    width: 12
+                    height: 12
+                    radius: 6
+                    color: backend.whiteToMove ? win.pieceLight : win.pieceDark
+                    border.width: 1
+                    border.color: theme.muted
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: backend.whiteToMove ? qsTr("White to move") : qsTr("Black to move")
+                    color: theme.foreground
+                    font.pixelSize: 12
+                    elide: Text.ElideRight
+                }
+
+                ToolButton {
+                    text: "\u21B6"
+                    font.pixelSize: 16
+                    enabled: backend.canUndo
+                    onClicked: backend.undo()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Undo")
+                }
+                ToolButton {
+                    text: "\u21B7"
+                    font.pixelSize: 16
+                    enabled: backend.canRedo
+                    onClicked: backend.redo()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Redo")
+                }
+                ToolButton {
+                    text: "\u21C5"
+                    font.pixelSize: 16
+                    onClicked: backend.flip()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Flip board")
+                }
+                ToolButton {
+                    text: "\u21BA"
+                    font.pixelSize: 16
+                    onClicked: backend.reset()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Reset position")
+                }
+                ToolButton {
+                    text: "\u2298"
+                    font.pixelSize: 16
+                    onClicked: backend.clear()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Clear board")
+                }
+                ToolButton {
+                    text: "?"
+                    onClicked: win.helpVisible = !win.helpVisible
+                }
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            visible: win.helpVisible
+            color: Qt.rgba(0, 0, 0, 0.5)
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: win.helpVisible = false
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 40, 400)
+                height: helpColumn.height + 32
+                color: theme.background
+                radius: theme.radius
+                border.width: 1
+                border.color: theme.muted
+
+                ColumnLayout {
+                    id: helpColumn
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 16
+                    spacing: 6
+
+                    Label {
+                        text: qsTr("Shortcuts")
+                        color: theme.foreground
+                        font.bold: true
+                        font.pixelSize: 14
+                    }
+
+                    Repeater {
+                        model: [
+                            ["?", qsTr("This help")],
+                            ["Q", qsTr("Quit")],
+                            ["F", qsTr("Flip board")],
+                            ["R", qsTr("Reset position")],
+                            ["C", qsTr("Clear board")],
+                            ["T", qsTr("Side to move")],
+                            ["Esc", qsTr("Cancel selection")],
+                            ["Ctrl+Z", qsTr("Undo")],
+                            ["Ctrl+Shift+Z", qsTr("Redo")],
+                            ["", qsTr("Move: click piece, then target")],
+                            ["", qsTr("Place: pick a piece, then click squares")],
+                            ["", qsTr("Remove piece (right-click)")]
+                        ]
+
+                        RowLayout {
+                            required property var modelData
+                            spacing: 10
+                            Layout.fillWidth: true
+
+                            Label {
+                                Layout.preferredWidth: 84
+                                text: parent.modelData[0]
+                                color: theme.accent
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: parent.modelData[1]
+                                color: theme.foreground
+                                font.pixelSize: 12
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: backend
+        function onChanged() {
+            if (!fenField.activeFocus)
+                fenField.text = backend.fen
+        }
+    }
+}
