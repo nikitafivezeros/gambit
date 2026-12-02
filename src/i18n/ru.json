@@ -12,6 +12,8 @@
   "This help": "Эта справка",
   "Quit": "Выход",
   "Side to move": "Сменить очередь хода",
+  "Compact floating window": "Компактное плавающее окно",
+  "Hyprland not found: cannot resize the window": "Hyprland не найден: не могу изменить окно",
   "Cancel selection": "Снять выбор",
   "Move: click piece, then target": "Ход: клик по фигуре, затем по клетке",
   "Place: pick a piece, then click squares": "Расстановка: выбери фигуру и кликай по клеткам",

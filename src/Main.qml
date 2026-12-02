@@ -7,8 +7,8 @@ ApplicationWindow {
     id: win
     width: 560
     height: 720
-    minimumWidth: 420
-    minimumHeight: 560
+    minimumWidth: 360
+    minimumHeight: 420
     visible: true
     title: "Gambit"
     color: theme.background
@@ -34,6 +34,7 @@ ApplicationWindow {
     Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.reset() }
     Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.clear() }
     Shortcut { sequence: "T"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleSide() }
+    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.compactWindow() }
     Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible ? win.helpVisible = false : backend.selectPalette("") }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.undo() }
     Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.redo() }
@@ -53,73 +54,83 @@ ApplicationWindow {
             Item {
                 id: boardArea
                 Layout.fillWidth: true
-                Layout.preferredHeight: width
+                Layout.fillHeight: true
+                Layout.minimumHeight: 160
 
-                Grid {
-                    anchors.fill: parent
-                    rows: 8
-                    columns: 8
+                // The board is a square of the smaller available side, so fullscreen
+                // and wide tiled windows keep the controls on screen.
+                Item {
+                    id: board
+                    width: Math.min(boardArea.width, boardArea.height)
+                    height: width
+                    anchors.centerIn: boardArea
 
-                    Repeater {
-                        model: 64
+                    Grid {
+                        anchors.fill: parent
+                        rows: 8
+                        columns: 8
 
-                        Rectangle {
-                            required property int index
-                            readonly property int row: Math.floor(index / 8)
-                            readonly property int col: index % 8
-                            readonly property int boardIndex: backend.flipped ? (7 - row) * 8 + (7 - col) : index
-                            // Reading fen re-evaluates the piece lookup on every change.
-                            readonly property string piece: backend.fen.length ? backend.pieceAt(boardIndex) : "."
-                            readonly property bool isLast: boardIndex === backend.lastFrom || boardIndex === backend.lastTo
-                            width: boardArea.width / 8
-                            height: boardArea.height / 8
-                            color: (row + col) % 2 === 0 ? win.squareLight : win.squareDark
-                            border.width: boardIndex === backend.selected ? 2 : 0
-                            border.color: theme.accent
+                        Repeater {
+                            model: 64
 
                             Rectangle {
-                                anchors.fill: parent
-                                color: theme.accent
-                                opacity: parent.isLast ? 0.3 : 0
-                            }
+                                required property int index
+                                readonly property int row: Math.floor(index / 8)
+                                readonly property int col: index % 8
+                                readonly property int boardIndex: backend.flipped ? (7 - row) * 8 + (7 - col) : index
+                                // Reading fen re-evaluates the piece lookup on every change.
+                                readonly property string piece: backend.fen.length ? backend.pieceAt(boardIndex) : "."
+                                readonly property bool isLast: boardIndex === backend.lastFrom || boardIndex === backend.lastTo
+                                width: board.width / 8
+                                height: board.height / 8
+                                color: (row + col) % 2 === 0 ? win.squareLight : win.squareDark
+                                border.width: boardIndex === backend.selected ? 2 : 0
+                                border.color: theme.accent
 
-                            ChessPiece {
-                                anchors.fill: parent
-                                glyph: parent.piece === "." ? "" : win.glyph(parent.piece)
-                                pixelSize: Math.round(parent.height * 0.72)
-                                fill: parent.piece === parent.piece.toUpperCase() ? win.pieceLight : win.pieceDark
-                                rim: parent.piece === parent.piece.toUpperCase() ? win.pieceDark : win.pieceLight
-                            }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: theme.accent
+                                    opacity: parent.isLast ? 0.3 : 0
+                                }
 
-                            Text {
-                                visible: parent.col === 0
-                                anchors.top: parent.top
-                                anchors.left: parent.left
-                                anchors.margins: 3
-                                text: backend.flipped ? parent.row + 1 : 8 - parent.row
-                                font.pixelSize: 10
-                                color: (parent.row + parent.col) % 2 === 0 ? win.squareDark : win.squareLight
-                            }
+                                ChessPiece {
+                                    anchors.fill: parent
+                                    glyph: parent.piece === "." ? "" : win.glyph(parent.piece)
+                                    pixelSize: Math.round(parent.height * 0.72)
+                                    fill: parent.piece === parent.piece.toUpperCase() ? win.pieceLight : win.pieceDark
+                                    rim: parent.piece === parent.piece.toUpperCase() ? win.pieceDark : win.pieceLight
+                                }
 
-                            Text {
-                                visible: parent.row === 7
-                                anchors.bottom: parent.bottom
-                                anchors.right: parent.right
-                                anchors.margins: 3
-                                text: "abcdefgh".charAt(backend.flipped ? 7 - parent.col : parent.col)
-                                font.pixelSize: 10
-                                color: (parent.row + parent.col) % 2 === 0 ? win.squareDark : win.squareLight
-                            }
+                                Text {
+                                    visible: parent.col === 0
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.margins: 3
+                                    text: backend.flipped ? parent.row + 1 : 8 - parent.row
+                                    font.pixelSize: 10
+                                    color: (parent.row + parent.col) % 2 === 0 ? win.squareDark : win.squareLight
+                                }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: function(mouse) {
-                                    if (mouse.button === Qt.RightButton)
-                                        backend.removePiece(parent.boardIndex)
-                                    else
-                                        backend.clickSquare(parent.boardIndex)
+                                Text {
+                                    visible: parent.row === 7
+                                    anchors.bottom: parent.bottom
+                                    anchors.right: parent.right
+                                    anchors.margins: 3
+                                    text: "abcdefgh".charAt(backend.flipped ? 7 - parent.col : parent.col)
+                                    font.pixelSize: 10
+                                    color: (parent.row + parent.col) % 2 === 0 ? win.squareDark : win.squareLight
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: function(mouse) {
+                                        if (mouse.button === Qt.RightButton)
+                                            backend.removePiece(parent.boardIndex)
+                                        else
+                                            backend.clickSquare(parent.boardIndex)
+                                    }
                                 }
                             }
                         }
@@ -312,6 +323,7 @@ ApplicationWindow {
                             ["R", qsTr("Reset position")],
                             ["C", qsTr("Clear board")],
                             ["T", qsTr("Side to move")],
+                            ["S", qsTr("Compact floating window")],
                             ["Esc", qsTr("Cancel selection")],
                             ["Ctrl+Z", qsTr("Undo")],
                             ["Ctrl+Shift+Z", qsTr("Redo")],

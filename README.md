@@ -10,6 +10,11 @@ Follows the Omarchy theme live (colors, accent, light/dark mode, window
 rounding) and the Omarchy language (English and Russian catalogs ship in the
 binary).
 
+The window opens tiled like any other app and scales to any size — the board
+is always a square of the smaller side, so fullscreen and wide tiles keep the
+controls on screen. `Super+T` floats/tiles it; `S` pops it into a compact
+560×720 floating window.
+
 ## Use
 
 - **Move**: click a piece, then click the target square. Any move is legal,
@@ -32,6 +37,7 @@ binary).
 | `R` | Reset to the starting position |
 | `C` | Clear board |
 | `T` | Switch side to move |
+| `S` | Compact floating window (560×720, centered) |
 | `Esc` | Cancel selection / placement |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` | Redo |

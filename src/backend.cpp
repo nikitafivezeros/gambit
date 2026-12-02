@@ -2,7 +2,9 @@
 
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QProcess>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <QStringList>
 
 namespace {
@@ -257,4 +259,21 @@ void Backend::redo() {
 
 void Backend::copyFen() {
     QGuiApplication::clipboard()->setText(fen());
+}
+
+void Backend::compactWindow() {
+    // Hyprland applies size rules only at map time, so a window tiled at launch
+    // cannot become a small floating one by rule; ask the compositor directly.
+    if (QStandardPaths::findExecutable("hyprctl").isEmpty()) {
+        m_error = tr("Hyprland not found: cannot resize the window");
+        emit changed();
+        return;
+    }
+    const QString window = QStringLiteral("hl.get_window(\"class:gambit\")");
+    const QString script = QStringLiteral(
+                               "hyprctl dispatch 'hl.dsp.window.float({ action = \"on\", window = %1 })' && "
+                               "hyprctl dispatch 'hl.dsp.window.resize({ x = 560, y = 720, relative = false, window = %1 })' && "
+                               "hyprctl dispatch 'hl.dsp.window.center({ window = %1 })'")
+                               .arg(window);
+    QProcess::startDetached("bash", {"-c", script});
 }

@@ -46,6 +46,7 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE void copyFen();
+    Q_INVOKABLE void compactWindow();
 
     static QString boardToFen(const QString &board, bool whiteToMove);
     static bool parseFen(const QString &fen, QString &board, bool &whiteToMove, QString &error);
