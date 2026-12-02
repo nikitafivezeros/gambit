@@ -1,5 +1,6 @@
 #include <QDir>
 #include <QFile>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -222,12 +223,92 @@ private slots:
         QString error;
         QVERIFY(Backend::parseFen("8/P7/8/8/8/8/8/8 w - - 0 1", board, side, error));
         const auto moves = Backend::legalMoves(board, true, "", -1);
-        QCOMPARE(moves.size(), 1);
-        QCOMPARE(moves.at(0).promo, QChar('Q'));
+        QCOMPARE(moves.size(), 4);
+        Backend::Move queen;
+        for (const auto &m : moves)
+            if (m.promo == 'Q')
+                queen = m;
+        QCOMPARE(queen.promo, QChar('Q'));
         QString castling;
         int ep = -1, half = 0, full = 1;
-        const QString next = Backend::applyMove(board, moves.at(0), true, castling, ep, half, full);
+        const QString next = Backend::applyMove(board, queen, true, castling, ep, half, full);
         QCOMPARE(next.at(0), QString("Q"));
+    }
+
+    void sanLineAndNavigation()
+    {
+        Backend backend;
+        QVERIFY(backend.applySan("e4"));
+        QVERIFY(backend.applySan("e5"));
+        QVERIFY(backend.applySan("Nf3"));
+        QCOMPARE(backend.line(), QString("1. e4 e5 2. Nf3"));
+        QCOMPARE(backend.cursor(), 3);
+        backend.jumpTo(1);
+        QCOMPARE(backend.cursor(), 1);
+        QCOMPARE(backend.pieceAt(36), QString("P"));
+        QCOMPARE(backend.pieceAt(28), QString("."));
+        backend.stepForward();
+        QCOMPARE(backend.cursor(), 2);
+        backend.jumpTo(3);
+        QCOMPARE(backend.cursor(), 3);
+        backend.stepBack();
+        QCOMPARE(backend.cursor(), 2);
+        QCOMPARE(backend.line(), QString("1. e4 e5 2. Nf3"));
+    }
+
+    void sanDisambiguationAndErrors()
+    {
+        Backend backend;
+        QVERIFY(backend.loadFen("8/8/8/8/8/5N2/8/1N2K3 w - - 0 1"));
+        QVERIFY(!backend.applySan("Nd2"));
+        QVERIFY(backend.error().contains("Ambiguous"));
+        QVERIFY(backend.applySan("Nbd2"));
+        QVERIFY(backend.line().contains("Nbd2"));
+        QVERIFY(!backend.applySan("Ke5"));
+        QVERIFY(!backend.applySan("garbage"));
+    }
+
+    void sanMateSuffixAndCastling()
+    {
+        Backend backend;
+        QVERIFY(backend.applySan("f3"));
+        QVERIFY(backend.applySan("e5"));
+        QVERIFY(backend.applySan("g4"));
+        QVERIFY(backend.applySan("Qh4#"));
+        QCOMPARE(backend.line(), QString("1. f3 e5 2. g4 Qh4#"));
+        Backend castler;
+        QVERIFY(castler.loadFen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"));
+        QVERIFY(castler.applySan("O-O"));
+        QCOMPARE(castler.pieceAt(61), QString("R"));
+        QCOMPARE(castler.line(), QString("1. O-O"));
+    }
+
+    void sanPromotionInput()
+    {
+        Backend backend;
+        QVERIFY(backend.loadFen("8/P7/8/8/8/8/8/K6k w - - 0 1"));
+        QVERIFY(backend.applySan("a8=Q"));
+        QCOMPARE(backend.pieceAt(0), QString("Q"));
+    }
+
+    void promoChoiceAndAutoFlip()
+    {
+        if (QStandardPaths::findExecutable("stockfish").isEmpty() &&
+            QStandardPaths::findExecutable("stockfish", {QDir::homePath() + "/.local/bin"}).isEmpty())
+            QSKIP("Stockfish not installed");
+        Backend backend;
+        backend.toggleMode();
+        QCOMPARE(backend.mode(), QString("play"));
+        QVERIFY(backend.loadFen("8/P7/8/8/8/8/8/K6k w - - 0 1"));
+        backend.clickSquare(8);  // a7
+        backend.clickSquare(0);  // a8 -> promotion choice
+        QVERIFY(backend.promoPending());
+        backend.choosePromo("N");
+        QVERIFY(!backend.promoPending());
+        QCOMPARE(backend.pieceAt(0), QString("N"));
+        backend.swapSide();
+        QCOMPARE(backend.humanWhite(), false);
+        QCOMPARE(backend.flipped(), true);
     }
 
     void stalemateDetected()
@@ -274,6 +355,52 @@ private slots:
         QCOMPARE(Backend::depthForLevel(1), 2);
         QCOMPARE(Backend::depthForLevel(5), 18);
         QCOMPARE(Backend::skillForLevel(9), 20);
+    }
+
+    void capturedAndMaterial()
+    {
+        Backend backend;
+        QCOMPARE(backend.capturedWhite().size(), 0);
+        QCOMPARE(backend.capturedBlack().size(), 0);
+        QCOMPARE(backend.materialDiff(), 0);
+        QVERIFY(backend.applySan("e4"));
+        QVERIFY(backend.applySan("d5"));
+        QVERIFY(backend.applySan("exd5"));
+        QCOMPARE(backend.capturedBlack().size(), 1);
+        QCOMPARE(backend.capturedBlack().at(0).toString(), QString("p"));
+        QCOMPARE(backend.capturedWhite().size(), 0);
+        QCOMPARE(backend.materialDiff(), 1);
+        Backend setup;
+        QVERIFY(setup.loadFen("8/8/8/3n4/4P3/8/8/8 w - - 0 1"));
+        QVERIFY(setup.applySan("exd5"));
+        QCOMPARE(setup.capturedBlack().size(), 1);
+        QCOMPARE(setup.capturedBlack().at(0).toString(), QString("n"));
+        QCOMPARE(setup.materialDiff(), 1);
+    }
+
+    void evalDuringPlay()
+    {
+        if (QStandardPaths::findExecutable("stockfish").isEmpty() &&
+            QStandardPaths::findExecutable("stockfish", {QDir::homePath() + "/.local/bin"}).isEmpty())
+            QSKIP("Stockfish not installed");
+        Backend backend;
+        backend.toggleMode();
+        QVERIFY(backend.applySan("e4"));
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.eval().isEmpty(), 8000);
+        QVERIFY(backend.eval().startsWith("+"));
+    }
+
+    void replyIsDelayed()
+    {
+        if (QStandardPaths::findExecutable("stockfish").isEmpty() &&
+            QStandardPaths::findExecutable("stockfish", {QDir::homePath() + "/.local/bin"}).isEmpty())
+            QSKIP("Stockfish not installed");
+        Backend backend;
+        backend.toggleMode();
+        QVERIFY(backend.applySan("e4"));
+        QCOMPARE(backend.cursor(), 1);
+        QVERIFY(backend.thinking());
+        QTRY_VERIFY_WITH_TIMEOUT(backend.cursor() == 2, 8000);
     }
 
     void themeFallsBack()

@@ -4,6 +4,8 @@
 #include <QProcess>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
+#include <QVariant>
 #include <QVector>
 
 // A chess board with two modes. Edit: any piece goes to any square, both sides
@@ -27,6 +29,14 @@ class Backend : public QObject {
     Q_PROPERTY(bool humanWhite READ humanWhite NOTIFY changed)
     Q_PROPERTY(bool thinking READ thinking NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(QString line READ line NOTIFY changed)
+    Q_PROPERTY(QVariantList lineTokens READ lineTokens NOTIFY changed)
+    Q_PROPERTY(int cursor READ cursor NOTIFY changed)
+    Q_PROPERTY(bool promoPending READ promoPending NOTIFY changed)
+    Q_PROPERTY(QString eval READ eval NOTIFY changed)
+    Q_PROPERTY(QVariantList capturedWhite READ capturedWhite NOTIFY changed)
+    Q_PROPERTY(QVariantList capturedBlack READ capturedBlack NOTIFY changed)
+    Q_PROPERTY(int materialDiff READ materialDiff NOTIFY changed)
 
 public:
     struct Move {
@@ -56,6 +66,14 @@ public:
     bool humanWhite() const { return m_humanWhite; }
     bool thinking() const { return m_thinking; }
     QString status() const;
+    QString line() const;
+    QVariantList lineTokens() const;
+    int cursor() const { return m_cursor; }
+    bool promoPending() const { return m_pendingFrom >= 0; }
+    QString eval() const { return m_eval; }
+    QVariantList capturedWhite() const;
+    QVariantList capturedBlack() const;
+    int materialDiff() const;
 
     Q_INVOKABLE QString pieceAt(int index) const;
     Q_INVOKABLE void clickSquare(int index);
@@ -74,6 +92,18 @@ public:
     Q_INVOKABLE void setLevel(int level);
     Q_INVOKABLE void newGame();
     Q_INVOKABLE void swapSide();
+    Q_INVOKABLE bool input(const QString &text);
+    Q_INVOKABLE bool applySan(const QString &san);
+    Q_INVOKABLE void jumpTo(int ply);
+    Q_INVOKABLE void stepBack();
+    Q_INVOKABLE void stepForward();
+    Q_INVOKABLE void choosePromo(const QString &piece);
+    Q_INVOKABLE void copyLine();
+
+    static QString sanForMove(const QString &board, bool white, const QString &castling, int ep,
+                              const Move &move);
+    static bool parseSan(const QString &san, const QString &board, bool white,
+                         const QString &castling, int ep, Move &out, QString &error);
 
     static QString boardToFen(const QString &board, bool whiteToMove, const QString &castling,
                               int ep, int halfmove, int fullmove);
@@ -87,6 +117,8 @@ public:
     static int skillForLevel(int level);
     static int depthForLevel(int level);
     static bool insufficientMaterial(const QString &board);
+    static QVariantList capturedFor(const QString &board, const QString &baseline, bool white);
+    static int materialDiffFor(const QString &board);
 
 signals:
     void changed();
@@ -103,16 +135,24 @@ private:
         int fullmove;
         QString startFen;
         QStringList history;
+        QStringList lineSan;
+        int cursor;
+        bool breaksLine;
     };
 
-    void pushUndo();
+    void pushUndo(bool breaksLine = false);
     void restore(const State &state);
+    void undoOne();
+    void redoOne();
     void refreshResult();
     void invalidateRights();
     bool engineEnsure();
     void engineGo();
     void engineSendSkill();
     void onEngineOutput();
+    bool evalEnsure();
+    void evalRefresh();
+    void onEvalOutput();
     void applyAndRecord(const Move &move);
     void maybeEngineMove();
     State snapshot() const;
@@ -136,6 +176,10 @@ private:
     QString m_result;
     QString m_startFen;
     QStringList m_history;
+    QStringList m_lineSan;
+    int m_cursor = 0;
+    int m_pendingFrom = -1;
+    int m_pendingTo = -1;
     QVector<State> m_undo;
     QVector<State> m_redo;
     QProcess m_engine;
@@ -143,4 +187,10 @@ private:
     bool m_engineReady = false;
     bool m_pendingGo = false;
     bool m_pendingSkill = false;
+    QProcess m_evalEngine;
+    QString m_evalBuffer;
+    bool m_evalReady = false;
+    bool m_evalPending = false;
+    QString m_eval;
+    QTimer m_replyDelay;
 };

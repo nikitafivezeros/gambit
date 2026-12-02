@@ -10,6 +10,8 @@ Item {
     property color rim: "#000000"
     property int pixelSize: 40
     visible: glyph !== ""
+    implicitWidth: pixelSize
+    implicitHeight: pixelSize
 
     Repeater {
         model: [[-1.2, 0], [1.2, 0], [0, -1.2], [0, 1.2], [-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]

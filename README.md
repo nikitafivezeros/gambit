@@ -22,22 +22,32 @@ controls on screen. `Super+T` floats/tiles it; `S` pops it into a compact
 - **Place**: pick a piece in the palette, then click squares to stamp it.
   `Esc` or a second click on the palette button leaves placement mode.
 - **Remove**: right-click a square, or stamp with the `✕` eraser.
-- **FEN**: the field under the board always shows the current position.
-  Paste a FEN and press `Enter` to load it (placement and side to move are
-  read; castling/en-passant/counters are normalised to `- - 0 1`). The `⧉`
-  button copies the FEN to the clipboard.
+- **FEN or move**: the field under the board always shows the current
+  position. Paste a FEN and press `Enter` to load it, or type a move in SAN
+  (`e4`, `Nf3`, `exd5`, `O-O`, `e8=Q`) and press `Enter` to play it. Illegal
+  or ambiguous moves are reported in the window. The `⧉` button copies the
+  FEN; `Ctrl+Shift+C` copies the whole move line.
+- **Move line**: the played line appears under the board in SAN. Click any
+  move (or use `←`/`→`) to step through it; the line stays whole while you
+  browse, and playing from an earlier point branches it.
+- **Captured pieces**: lost pieces of each side are shown under the board
+  with the material difference.
 
 ## Play against Stockfish
 
 `P` (or the **Play** button) switches from the free editor to a game against
 Stockfish with full rules: legal moves only, castling, en passant, promotion
-(auto-queen), check, checkmate, stalemate and insufficient-material draws.
-Five levels (`1`–`5`, or click the level button) map to Stockfish skill
-0/3/7/13/20 at depth 2/4/8/12/18. **You: White/Black** swaps sides and starts
-a new game; **New game** (`N`) restarts. Undo takes back a whole round
-(your move + the engine's reply). Loading a FEN in play mode starts a game
-from that position. Without Stockfish installed the app says so in the
-window and stays in the editor (`sudo pacman -S stockfish`).
+(with a Q/R/B/N choice), check, checkmate, stalemate and insufficient-material
+draws. Five levels (`1`–`5`, or click the level button) map to Stockfish skill
+0/3/7/13/20 at depth 2/4/8/12/18. The engine pauses two seconds before
+answering so replies do not feel instant. A second Stockfish instance keeps a
+live evaluation of the position (white's perspective, `+0.7`, `-M3`) in the
+play row. **You: White/Black** swaps sides and starts a new game; **New game**
+(`N`) restarts. Undo takes back a whole round (your move + the engine's
+reply). Loading a FEN in play mode starts a game from that position. Without
+Stockfish installed the app says so in the window and stays in the editor
+(`sudo pacman -S stockfish` is not an option on Arch — the binary lives in
+`~/.local/bin/stockfish`).
 
 ## Shortcuts
 
@@ -53,6 +63,9 @@ window and stays in the editor (`sudo pacman -S stockfish`).
 | `P` | Play / edit mode |
 | `N` | New game (play mode) |
 | `1`–`5` | Engine level (play mode) |
+| `←` / `→` | Step back / forward through the move line |
+| `Ctrl+Shift+C` | Copy the move line (SAN) |
+| `Q`/`R`/`B`/`N` | Promotion choice (while offered) |
 | `Esc` | Cancel selection / placement |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` | Redo |

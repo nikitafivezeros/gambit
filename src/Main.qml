@@ -29,20 +29,27 @@ ApplicationWindow {
     }
 
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: Qt.quit() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && !backend.promoPending; onActivated: Qt.quit() }
     Shortcut { sequence: "F"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.flip() }
-    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.reset() }
+    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && !backend.promoPending; onActivated: backend.reset() }
     Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.clear() }
     Shortcut { sequence: "T"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleSide() }
     Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.compactWindow() }
     Shortcut { sequence: "P"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleMode() }
-    Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.newGame() }
+    Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play" && !backend.promoPending; onActivated: backend.newGame() }
     Shortcut { sequence: "1"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(1) }
     Shortcut { sequence: "2"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(2) }
     Shortcut { sequence: "3"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(3) }
     Shortcut { sequence: "4"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(4) }
     Shortcut { sequence: "5"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(5) }
-    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible ? win.helpVisible = false : backend.selectPalette("") }
+    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: backend.promoPending ? backend.choosePromo("Q") : (win.helpVisible ? win.helpVisible = false : backend.selectPalette("")) }
+    Shortcut { sequence: "Left"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.stepBack() }
+    Shortcut { sequence: "Right"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.stepForward() }
+    Shortcut { sequence: "Ctrl+Shift+C"; context: Qt.ApplicationShortcut; onActivated: backend.copyLine() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: backend.promoPending; onActivated: backend.choosePromo("Q") }
+    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; enabled: backend.promoPending; onActivated: backend.choosePromo("R") }
+    Shortcut { sequence: "B"; context: Qt.ApplicationShortcut; enabled: backend.promoPending; onActivated: backend.choosePromo("B") }
+    Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: backend.promoPending; onActivated: backend.choosePromo("N") }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.undo() }
     Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.redo() }
 
@@ -143,6 +150,117 @@ ApplicationWindow {
                         }
                     }
                 }
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    visible: backend.promoPending
+                    width: promoColumn.width + 24
+                    height: promoColumn.height + 20
+                    color: theme.background
+                    radius: theme.radius
+                    border.width: 1
+                    border.color: theme.muted
+
+                    ColumnLayout {
+                        id: promoColumn
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("Promote to:")
+                            color: theme.foreground
+                            font.pixelSize: 12
+                        }
+
+                        RowLayout {
+                            spacing: 4
+
+                            Repeater {
+                                model: ["Q", "R", "B", "N"]
+
+                                Button {
+                                    required property string modelData
+                                    flat: true
+                                    onClicked: backend.choosePromo(modelData)
+                                    contentItem: ChessPiece {
+                                        glyph: win.glyph(modelData)
+                                        pixelSize: 28
+                                        fill: backend.humanWhite ? win.pieceLight : win.pieceDark
+                                        rim: backend.humanWhite ? win.pieceDark : win.pieceLight
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                visible: backend.capturedWhite.length > 0 || backend.capturedBlack.length > 0
+
+                Row {
+                    spacing: 1
+                    Repeater {
+                        model: backend.capturedWhite
+                        ChessPiece {
+                            required property string modelData
+                            glyph: win.glyph(modelData)
+                            pixelSize: 16
+                            fill: win.pieceLight
+                            rim: win.pieceDark
+                        }
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                Label {
+                    visible: backend.materialDiff !== 0
+                    text: backend.materialDiff > 0 ? "+" + backend.materialDiff : String(backend.materialDiff)
+                    color: theme.muted
+                    font.pixelSize: 11
+                    font.family: "JetBrainsMono Nerd Font"
+                }
+                Row {
+                    spacing: 1
+                    Repeater {
+                        model: backend.capturedBlack
+                        ChessPiece {
+                            required property string modelData
+                            glyph: win.glyph(modelData)
+                            pixelSize: 16
+                            fill: win.pieceDark
+                            rim: win.pieceLight
+                        }
+                    }
+                }
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+                visible: backend.line !== ""
+
+                Repeater {
+                    model: backend.lineTokens
+
+                    Text {
+                        required property var modelData
+                        text: modelData.text
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 11
+                        color: modelData.ply < 0 ? theme.muted
+                             : modelData.ply === backend.cursor - 1 ? theme.accent : theme.foreground
+
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: modelData.ply >= 0
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.jumpTo(modelData.ply + 1)
+                        }
+                    }
+                }
             }
 
             RowLayout {
@@ -155,9 +273,9 @@ ApplicationWindow {
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 12
                     text: backend.fen
-                    placeholderText: qsTr("FEN")
+                    placeholderText: qsTr("FEN or move (e4, Nf3)")
                     selectByMouse: true
-                    onAccepted: backend.loadFen(text)
+                    onAccepted: backend.input(text)
                     Material.roundedScale: Math.min(4, theme.radius)
                 }
 
@@ -244,6 +362,13 @@ ApplicationWindow {
                     onClicked: backend.swapSide()
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Swap side (starts a new game)")
+                }
+                Label {
+                    visible: backend.eval !== ""
+                    text: backend.eval
+                    color: theme.foreground
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 12
                 }
                 Item { Layout.fillWidth: true }
                 Button {
@@ -374,6 +499,9 @@ ApplicationWindow {
                             ["P", qsTr("Play / edit mode")],
                             ["N", qsTr("New game (play)")],
                             ["1-5", qsTr("Engine level (play)")],
+                            ["\u2190/\u2192", qsTr("Step through the line")],
+                            ["Ctrl+Shift+C", qsTr("Copy move line")],
+                            ["Q/R/B/N", qsTr("Promotion choice")],
                             ["Esc", qsTr("Cancel selection")],
                             ["Ctrl+Z", qsTr("Undo")],
                             ["Ctrl+Shift+Z", qsTr("Redo")],
