@@ -1,6 +1,7 @@
 #include "backend.h"
 
 #include <QClipboard>
+#include <QDir>
 #include <QGuiApplication>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -774,7 +775,9 @@ void Backend::swapSide() {
 bool Backend::engineEnsure() {
     if (m_engine.state() == QProcess::Running)
         return true;
-    const QString path = QStandardPaths::findExecutable("stockfish");
+    const QString path = QStandardPaths::findExecutable("stockfish").isEmpty()
+                             ? QStandardPaths::findExecutable("stockfish", {QDir::homePath() + "/.local/bin"})
+                             : QStandardPaths::findExecutable("stockfish");
     if (path.isEmpty()) {
         m_error = tr("Stockfish not found — install it to play (sudo pacman -S stockfish)");
         emit changed();
