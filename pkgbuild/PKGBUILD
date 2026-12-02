@@ -1,6 +1,6 @@
 pkgname=gambit
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc='Minimal chess board for checking positions from a book'
 arch=('x86_64' 'aarch64')
 license=('MIT')
