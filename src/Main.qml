@@ -36,6 +36,7 @@ ApplicationWindow {
     Shortcut { sequence: "T"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleSide() }
     Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.compactWindow() }
     Shortcut { sequence: "P"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleMode() }
+    Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleAnalysis() }
     Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play" && !backend.promoPending; onActivated: backend.newGame() }
     Shortcut { sequence: "1"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(1) }
     Shortcut { sequence: "2"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(2) }
@@ -147,6 +148,49 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    Canvas {
+                        id: arrowCanvas
+                        anchors.fill: parent
+                        visible: backend.bestMove.length === 2
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.reset();
+                            if (backend.bestMove.length !== 2)
+                                return;
+                            const sq = width / 8;
+                            const center = function(idx) {
+                                const row = Math.floor(idx / 8), col = idx % 8;
+                                const vr = backend.flipped ? 7 - row : row;
+                                const vc = backend.flipped ? 7 - col : col;
+                                return Qt.point(vc * sq + sq / 2, vr * sq + sq / 2);
+                            };
+                            const a = center(backend.bestMove[0]);
+                            const b = center(backend.bestMove[1]);
+                            const ang = Math.atan2(b.y - a.y, b.x - a.x);
+                            const head = sq * 0.34;
+                            ctx.strokeStyle = theme.accent;
+                            ctx.fillStyle = theme.accent;
+                            ctx.globalAlpha = 0.55;
+                            ctx.lineWidth = sq * 0.16;
+                            ctx.lineCap = "round";
+                            ctx.beginPath();
+                            ctx.moveTo(a.x, a.y);
+                            ctx.lineTo(b.x - Math.cos(ang) * head * 0.6, b.y - Math.sin(ang) * head * 0.6);
+                            ctx.stroke();
+                            ctx.beginPath();
+                            ctx.moveTo(b.x, b.y);
+                            ctx.lineTo(b.x - Math.cos(ang - 0.5) * head, b.y - Math.sin(ang - 0.5) * head);
+                            ctx.lineTo(b.x - Math.cos(ang + 0.5) * head, b.y - Math.sin(ang + 0.5) * head);
+                            ctx.closePath();
+                            ctx.fill();
+                        }
+                        onWidthChanged: requestPaint()
+                        Connections {
+                            target: backend
+                            function onChanged() { arrowCanvas.requestPaint(); }
                         }
                     }
                 }
@@ -363,13 +407,6 @@ ApplicationWindow {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Swap side (starts a new game)")
                 }
-                Label {
-                    visible: backend.eval !== ""
-                    text: backend.eval
-                    color: theme.foreground
-                    font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 12
-                }
                 Item { Layout.fillWidth: true }
                 Button {
                     flat: true
@@ -398,6 +435,23 @@ ApplicationWindow {
                     color: theme.foreground
                     font.pixelSize: 12
                     elide: Text.ElideRight
+                }
+
+                Label {
+                    visible: backend.eval !== "" || backend.evalThinking
+                    text: backend.evalThinking && backend.eval === "" ? "\u2026" : backend.eval
+                    color: theme.foreground
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 12
+                }
+
+                ToolButton {
+                    visible: backend.engineDown
+                    text: "\u21BB"
+                    font.pixelSize: 16
+                    onClicked: backend.restartEngine()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Restart engine")
                 }
 
                 ToolButton {
@@ -497,6 +551,7 @@ ApplicationWindow {
                             ["T", qsTr("Side to move")],
                             ["S", qsTr("Compact floating window")],
                             ["P", qsTr("Play / edit mode")],
+                            ["A", qsTr("Analyze position (edit)")],
                             ["N", qsTr("New game (play)")],
                             ["1-5", qsTr("Engine level (play)")],
                             ["\u2190/\u2192", qsTr("Step through the line")],

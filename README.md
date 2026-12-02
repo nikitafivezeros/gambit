@@ -32,6 +32,19 @@ controls on screen. `Super+T` floats/tiles it; `S` pops it into a compact
   browse, and playing from an earlier point branches it.
 - **Captured pieces**: lost pieces of each side are shown under the board
   with the material difference.
+- **Analysis**: in the editor, `A` toggles a Stockfish analysis of the current
+  position — the evaluation (white's perspective) appears in the bottom row
+  and a translucent arrow marks the best move. The arrow lives until the next
+  move or until analysis is switched off. During play the evaluation updates
+  continuously without the arrow.
+
+## Rules and safety nets
+
+- Play mode ends games by checkmate, stalemate, insufficient material,
+  threefold repetition and the 50-move rule.
+- FEN loaded in play mode is validated: exactly one king per side, no pawns
+  on rank 1/8, and the side not to move may not be in check.
+- If Stockfish crashes, a `⟳` button appears in the bottom row to restart it.
 
 ## Play against Stockfish
 
@@ -61,6 +74,7 @@ Stockfish installed the app says so in the window and stays in the editor
 | `T` | Switch side to move |
 | `S` | Compact floating window (560×720, centered) |
 | `P` | Play / edit mode |
+| `A` | Toggle analysis (edit mode) |
 | `N` | New game (play mode) |
 | `1`–`5` | Engine level (play mode) |
 | `←` / `→` | Step back / forward through the move line |

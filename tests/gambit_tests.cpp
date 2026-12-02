@@ -403,6 +403,47 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(backend.cursor() == 2, 8000);
     }
 
+    void repetitionAndFiftyMoves()
+    {
+        Backend backend;
+        for (const char *san : {"Nf3", "Nf6", "Ng1", "Ng8", "Nf3", "Nf6", "Ng1", "Ng8"})
+            QVERIFY(backend.applySan(QString::fromUtf8(san)));
+        QCOMPARE(backend.result(), QString("repetition"));
+        Backend fifty;
+        QVERIFY(fifty.loadFen("8/8/8/8/8/8/8/KR5k w - - 99 60"));
+        QVERIFY(fifty.applySan("Rb2"));
+        QCOMPARE(fifty.result(), QString("fifty"));
+    }
+
+    void playFenValidation()
+    {
+        if (QStandardPaths::findExecutable("stockfish").isEmpty() &&
+            QStandardPaths::findExecutable("stockfish", {QDir::homePath() + "/.local/bin"}).isEmpty())
+            QSKIP("Stockfish not installed");
+        Backend backend;
+        backend.toggleMode();
+        QVERIFY(!backend.loadFen("8/8/8/8/8/8/8/K7 w - - 0 1"));
+        QVERIFY(!backend.loadFen("P7/8/8/8/8/8/8/K6k w - - 0 1"));
+        QVERIFY(!backend.loadFen("8/8/8/8/8/8/8/K6r b - - 0 1"));
+        QVERIFY(backend.loadFen("8/8/8/8/8/8/8/K6k w - - 0 1"));
+    }
+
+    void analysisArrowInEdit()
+    {
+        if (QStandardPaths::findExecutable("stockfish").isEmpty() &&
+            QStandardPaths::findExecutable("stockfish", {QDir::homePath() + "/.local/bin"}).isEmpty())
+            QSKIP("Stockfish not installed");
+        Backend backend;
+        backend.toggleAnalysis();
+        QVERIFY(backend.analyzing());
+        QTRY_VERIFY_WITH_TIMEOUT(backend.bestMove().length() == 2, 8000);
+        QVERIFY(!backend.eval().isEmpty());
+        backend.toggleAnalysis();
+        QVERIFY(!backend.analyzing());
+        QCOMPARE(backend.bestMove().length(), 0);
+        QCOMPARE(backend.eval(), QString());
+    }
+
     void themeFallsBack()
     {
         QTemporaryDir dir;

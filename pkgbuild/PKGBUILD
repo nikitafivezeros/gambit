@@ -1,5 +1,5 @@
 pkgname=gambit
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Minimal chess board for checking positions from a book'
 arch=('x86_64' 'aarch64')

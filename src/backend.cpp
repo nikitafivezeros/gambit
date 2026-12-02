@@ -124,13 +124,16 @@ QString Backend::Move::uci() const {
 
 Backend::Backend(QObject *parent) : QObject(parent), m_board(startingBoard()) {
     m_startFen = fen();
+    m_posKeys = QStringList{posKey(m_board, m_whiteToMove, m_castling, m_ep)};
     connect(&m_engine, &QProcess::readyRead, this, &Backend::onEngineOutput);
     connect(&m_engine, &QProcess::finished, this, [this] {
         m_engineReady = false;
         m_thinking = false;
         m_replyDelay.stop();
-        if (m_mode == "play")
+        if (m_mode == "play") {
             m_error = tr("Stockfish stopped unexpectedly");
+            m_engineDown = true;
+        }
         emit changed();
     });
     connect(&m_evalEngine, &QProcess::readyRead, this, &Backend::onEvalOutput);
@@ -399,7 +402,7 @@ QString Backend::fen() const {
 
 Backend::State Backend::snapshot() const {
     return {m_board, m_whiteToMove, m_lastFrom, m_lastTo, m_castling, m_ep,
-            m_halfmove, m_fullmove, m_startFen, m_history, m_lineSan, m_cursor, false};
+            m_halfmove, m_fullmove, m_startFen, m_history, m_lineSan, m_posKeys, m_cursor, false};
 }
 
 void Backend::pushUndo(bool breaksLine) {
@@ -430,8 +433,16 @@ void Backend::refreshResult() {
                                                  : "stalemate";
     else if (insufficientMaterial(m_board))
         m_result = "material";
+    else if (m_halfmove >= 100)
+        m_result = "fifty";
+    else if (m_posKeys.mid(0, m_cursor + 1).count(posKey(m_board, m_whiteToMove, m_castling, m_ep)) >= 3)
+        m_result = "repetition";
     else
         m_result.clear();
+}
+
+QString Backend::posKey(const QString &board, bool white, const QString &castling, int ep) {
+    return board + '|' + (white ? 'w' : 'b') + '|' + castling + '|' + QString::number(ep);
 }
 
 void Backend::invalidateRights() {
@@ -452,6 +463,10 @@ QString Backend::status() const {
         return tr("Draw — stalemate");
     if (m_result == "material")
         return tr("Draw — insufficient material");
+    if (m_result == "fifty")
+        return tr("Draw — 50-move rule");
+    if (m_result == "repetition")
+        return tr("Draw — repetition");
     QString base = (m_whiteToMove == m_humanWhite) ? tr("Your move") : tr("Engine to move");
     if (inCheck(m_board, m_whiteToMove))
         base += QStringLiteral(" — ") + tr("Check!");
@@ -463,15 +478,18 @@ void Backend::applyAndRecord(const Move &move) {
     if (m_cursor < m_history.size()) {
         m_history.resize(m_cursor);
         m_lineSan.resize(m_cursor);
+        m_posKeys.resize(m_cursor + 1);
     }
     m_board = applyMove(m_board, move, m_whiteToMove, m_castling, m_ep, m_halfmove, m_fullmove);
     m_history += move.uci();
     m_lineSan += san;
     ++m_cursor;
+    m_bestFrom = m_bestTo = -1;
     m_lastFrom = move.from;
     m_lastTo = move.to;
     m_selected = -1;
     m_whiteToMove = !m_whiteToMove;
+    m_posKeys += posKey(m_board, m_whiteToMove, m_castling, m_ep);
     m_error.clear();
     refreshResult();
     emit changed();
@@ -540,6 +558,7 @@ void Backend::clickSquare(int index) {
         m_history.clear();
         m_lineSan.clear();
         m_cursor = 0;
+        m_posKeys = QStringList{posKey(m_board, m_whiteToMove, m_castling, m_ep)};
         m_error.clear();
         emit changed();
         return;
@@ -563,8 +582,8 @@ void Backend::clickSquare(int index) {
     }
     pushUndo();
     const Move move{m_selected, index, QChar(), false, false};
-    applyAndRecord(move);
     invalidateRights();
+    applyAndRecord(move);
     emit changed();
 }
 
@@ -577,6 +596,7 @@ void Backend::removePiece(int index) {
     m_history.clear();
     m_lineSan.clear();
     m_cursor = 0;
+    m_posKeys = QStringList{posKey(m_board, m_whiteToMove, m_castling, m_ep)};
     m_selected = -1;
     m_error.clear();
     emit changed();
@@ -596,6 +616,29 @@ bool Backend::loadFen(const QString &fen) {
         m_error = error;
         emit changed();
         return false;
+    }
+    if (m_mode == "play") {
+        int kings[2] = {0, 0};
+        for (int i = 0; i < 64; ++i) {
+            const QChar c = board.at(i);
+            if (c == 'K') ++kings[0];
+            if (c == 'k') ++kings[1];
+            if ((c == 'P' || c == 'p') && (rowOf(i) == 0 || rowOf(i) == 7)) {
+                m_error = tr("Invalid FEN: pawns cannot stand on rank 1 or 8");
+                emit changed();
+                return false;
+            }
+        }
+        if (kings[0] != 1 || kings[1] != 1) {
+            m_error = tr("Invalid FEN: each side needs exactly one king");
+            emit changed();
+            return false;
+        }
+        if (inCheck(board, !side)) {
+            m_error = tr("Invalid FEN: side not to move is in check");
+            emit changed();
+            return false;
+        }
     }
     const QStringList fields = fen.trimmed().split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
     QString castling;
@@ -651,6 +694,8 @@ bool Backend::loadFen(const QString &fen) {
     m_history.clear();
     m_lineSan.clear();
     m_cursor = 0;
+    m_posKeys = QStringList{posKey(m_board, m_whiteToMove, m_castling, m_ep)};
+    m_bestFrom = m_bestTo = -1;
     m_startFen = this->fen();
     m_error.clear();
     m_replyDelay.stop();
@@ -679,6 +724,7 @@ void Backend::reset() {
     m_history.clear();
     m_lineSan.clear();
     m_cursor = 0;
+    m_posKeys = QStringList{posKey(m_board, m_whiteToMove, m_castling, m_ep)};
     m_error.clear();
     emit changed();
 }
@@ -696,6 +742,7 @@ void Backend::clear() {
     m_history.clear();
     m_lineSan.clear();
     m_cursor = 0;
+    m_posKeys = QStringList{posKey(m_board, m_whiteToMove, m_castling, m_ep)};
     m_error.clear();
     emit changed();
 }
@@ -724,6 +771,7 @@ void Backend::undoOne() {
     if (state.breaksLine) {
         m_history = state.history;
         m_lineSan = state.lineSan;
+        m_posKeys = state.posKeys;
         m_startFen = state.startFen;
     }
     m_cursor = state.cursor;
@@ -744,6 +792,7 @@ void Backend::redoOne() {
     if (state.breaksLine) {
         m_history = state.history;
         m_lineSan = state.lineSan;
+        m_posKeys = state.posKeys;
         m_startFen = state.startFen;
     }
     m_cursor = state.cursor;
@@ -869,6 +918,9 @@ void Backend::toggleMode() {
         m_history.clear();
         m_lineSan.clear();
         m_cursor = 0;
+        m_posKeys = QStringList{posKey(m_board, m_whiteToMove, m_castling, m_ep)};
+        m_analyzing = false;
+        m_bestFrom = m_bestTo = -1;
         refreshResult();
         emit changed();
         maybeEngineMove();
@@ -879,6 +931,9 @@ void Backend::toggleMode() {
         m_thinking = false;
         m_replyDelay.stop();
         m_mode = "edit";
+        m_analyzing = false;
+        m_evalThinking = false;
+        m_bestFrom = m_bestTo = -1;
         if (m_evalEngine.state() == QProcess::Running)
             m_evalEngine.write("stop\n");
         m_eval.clear();
@@ -908,6 +963,8 @@ void Backend::newGame() {
     m_history.clear();
     m_lineSan.clear();
     m_cursor = 0;
+    m_posKeys = QStringList{posKey(m_board, m_whiteToMove, m_castling, m_ep)};
+    m_bestFrom = m_bestTo = -1;
     m_startFen = fen();
     m_result.clear();
     m_error.clear();
@@ -938,6 +995,7 @@ bool Backend::engineEnsure() {
     }
     m_engineBuffer.clear();
     m_engineReady = false;
+    m_engineDown = false;
     m_engine.start(path);
     m_engine.write("uci\n");
     return true;
@@ -1227,18 +1285,28 @@ bool Backend::evalEnsure() {
 }
 
 void Backend::evalRefresh() {
-    if (m_mode != "play" || !evalEnsure())
+    const bool want = m_mode == "play" || (m_mode == "edit" && m_analyzing);
+    if (!want || !evalEnsure())
         return;
     if (!m_evalReady) {
         m_evalPending = true;
         return;
     }
-    QStringList played = m_history;
-    played.resize(m_cursor);
-    QString position = "position fen " + m_startFen;
-    if (!played.isEmpty())
-        position += " moves " + played.join(' ');
+    m_bestFrom = m_bestTo = -1;
+    m_evalThinking = true;
+    QString position;
+    if (m_mode == "play") {
+        QStringList played = m_history;
+        played.resize(m_cursor);
+        position = "position fen " + m_startFen;
+        if (!played.isEmpty())
+            position += " moves " + played.join(' ');
+    } else {
+        // Edit mode may hold free (illegal) moves, so feed the board directly.
+        position = "position fen " + fen();
+    }
     m_evalEngine.write(("stop\n" + position + "\ngo depth 14\n").toUtf8());
+    emit changed();
 }
 
 void Backend::onEvalOutput() {
@@ -1273,6 +1341,54 @@ void Backend::onEvalOutput() {
                 m_eval = text;
                 emit changed();
             }
+        } else if (line.startsWith("bestmove")) {
+            m_evalThinking = false;
+            const QStringList parts = line.split(' ', Qt::SkipEmptyParts);
+            const QString uci = parts.size() > 1 ? parts.at(1) : QString();
+            if (uci.size() >= 4 && uci != "(none)") {
+                m_bestFrom = (8 - (uci.at(1).digitValue())) * 8 + (uci.at(0).toLatin1() - 'a');
+                m_bestTo = (8 - (uci.at(3).digitValue())) * 8 + (uci.at(2).toLatin1() - 'a');
+            } else {
+                m_bestFrom = m_bestTo = -1;
+            }
+            emit changed();
         }
     }
+}
+
+QVariantList Backend::bestMove() const {
+    if (m_bestFrom < 0 || m_bestTo < 0)
+        return {};
+    return {m_bestFrom, m_bestTo};
+}
+
+void Backend::toggleAnalysis() {
+    if (m_mode != "edit")
+        return;
+    m_analyzing = !m_analyzing;
+    if (m_analyzing) {
+        evalRefresh();
+    } else {
+        if (m_evalEngine.state() == QProcess::Running)
+            m_evalEngine.write("stop\n");
+        m_eval.clear();
+        m_evalThinking = false;
+        m_bestFrom = m_bestTo = -1;
+    }
+    emit changed();
+}
+
+void Backend::restartEngine() {
+    if (m_engine.state() != QProcess::NotRunning) {
+        m_engine.blockSignals(true);
+        m_engine.kill();
+        m_engine.waitForFinished(500);
+        m_engine.blockSignals(false);
+    }
+    m_engineDown = false;
+    m_engineReady = false;
+    engineEnsure();
+    maybeEngineMove();
+    evalRefresh();
+    emit changed();
 }

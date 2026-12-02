@@ -34,6 +34,11 @@ class Backend : public QObject {
     Q_PROPERTY(int cursor READ cursor NOTIFY changed)
     Q_PROPERTY(bool promoPending READ promoPending NOTIFY changed)
     Q_PROPERTY(QString eval READ eval NOTIFY changed)
+    Q_PROPERTY(bool evalThinking READ evalThinking NOTIFY changed)
+    Q_PROPERTY(bool analyzing READ analyzing NOTIFY changed)
+    Q_PROPERTY(QVariantList bestMove READ bestMove NOTIFY changed)
+    Q_PROPERTY(QString result READ result NOTIFY changed)
+    Q_PROPERTY(bool engineDown READ engineDown NOTIFY changed)
     Q_PROPERTY(QVariantList capturedWhite READ capturedWhite NOTIFY changed)
     Q_PROPERTY(QVariantList capturedBlack READ capturedBlack NOTIFY changed)
     Q_PROPERTY(int materialDiff READ materialDiff NOTIFY changed)
@@ -71,6 +76,11 @@ public:
     int cursor() const { return m_cursor; }
     bool promoPending() const { return m_pendingFrom >= 0; }
     QString eval() const { return m_eval; }
+    bool evalThinking() const { return m_evalThinking; }
+    bool analyzing() const { return m_analyzing; }
+    QVariantList bestMove() const;
+    QString result() const { return m_result; }
+    bool engineDown() const { return m_engineDown; }
     QVariantList capturedWhite() const;
     QVariantList capturedBlack() const;
     int materialDiff() const;
@@ -99,6 +109,8 @@ public:
     Q_INVOKABLE void stepForward();
     Q_INVOKABLE void choosePromo(const QString &piece);
     Q_INVOKABLE void copyLine();
+    Q_INVOKABLE void toggleAnalysis();
+    Q_INVOKABLE void restartEngine();
 
     static QString sanForMove(const QString &board, bool white, const QString &castling, int ep,
                               const Move &move);
@@ -119,6 +131,7 @@ public:
     static bool insufficientMaterial(const QString &board);
     static QVariantList capturedFor(const QString &board, const QString &baseline, bool white);
     static int materialDiffFor(const QString &board);
+    static QString posKey(const QString &board, bool white, const QString &castling, int ep);
 
 signals:
     void changed();
@@ -136,6 +149,7 @@ private:
         QString startFen;
         QStringList history;
         QStringList lineSan;
+        QStringList posKeys;
         int cursor;
         bool breaksLine;
     };
@@ -177,6 +191,7 @@ private:
     QString m_startFen;
     QStringList m_history;
     QStringList m_lineSan;
+    QStringList m_posKeys;
     int m_cursor = 0;
     int m_pendingFrom = -1;
     int m_pendingTo = -1;
@@ -192,5 +207,10 @@ private:
     bool m_evalReady = false;
     bool m_evalPending = false;
     QString m_eval;
+    bool m_evalThinking = false;
+    bool m_analyzing = false;
+    int m_bestFrom = -1;
+    int m_bestTo = -1;
+    bool m_engineDown = false;
     QTimer m_replyDelay;
 };
