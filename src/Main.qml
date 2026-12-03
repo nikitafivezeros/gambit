@@ -45,6 +45,7 @@ ApplicationWindow {
     Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.compactWindow() }
     Shortcut { sequence: "P"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleMode() }
     Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleAnalysis() }
+    Shortcut { sequence: "M"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleSound() }
     Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play" && !backend.promoPending; onActivated: backend.newGame() }
     Shortcut { sequence: "1"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(1) }
     Shortcut { sequence: "2"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(2) }
@@ -804,6 +805,7 @@ ApplicationWindow {
                             ["S", qsTr("Compact floating window")],
                             ["P", qsTr("Play / edit mode")],
                             ["A", qsTr("Analyze position (edit)")],
+                            ["M", qsTr("Move sound on/off")],
                             ["N", qsTr("New game (play)")],
                             ["1-5", qsTr("Engine level (play)")],
                             ["\u2190/\u2192", qsTr("Step through the line")],

@@ -143,6 +143,22 @@ private slots:
         qputenv("PATH", oldPath);
     }
 
+    void soundFilesAndToggle()
+    {
+        Backend backend;
+        QVERIFY(backend.soundOn());
+        QVERIFY(QFile::exists(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/move.wav"));
+        QVERIFY(QFile::exists(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/capture.wav"));
+        backend.toggleSound();
+        QVERIFY(!backend.soundOn());
+        backend.saveSession();
+        Backend other;
+        QVERIFY(other.restoreSession());
+        QVERIFY(!other.soundOn());
+        other.toggleSound();
+        other.saveSession();
+    }
+
     void startingPositionFen()
     {
         Backend backend;

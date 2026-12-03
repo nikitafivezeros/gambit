@@ -81,5 +81,6 @@
   "Cannot write the library file": "Не могу записать файл библиотеки",
   "Cannot write %1": "Не могу записать %1",
   "Cannot read %1": "Не могу прочитать %1",
-  "PGN contains no moves": "В PGN нет ходов"
+  "PGN contains no moves": "В PGN нет ходов",
+  "Move sound on/off": "Звук хода вкл/выкл"
 }

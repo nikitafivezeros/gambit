@@ -81,5 +81,6 @@
   "Cannot write the library file": "Bibliotheksdatei nicht schreibbar",
   "Cannot write %1": "%1 nicht schreibbar",
   "Cannot read %1": "%1 nicht lesbar",
-  "PGN contains no moves": "PGN enthält keine Züge"
+  "PGN contains no moves": "PGN enthält keine Züge",
+  "Move sound on/off": "Zugton an/aus"
 }

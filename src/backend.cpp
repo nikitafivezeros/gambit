@@ -11,6 +11,8 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 
+#include <cmath>
+
 namespace {
 bool isWhitePiece(QChar c) { return c.isUpper() && c != '.'; }
 bool sameColor(QChar a, QChar b) { return a != '.' && b != '.' && isWhitePiece(a) == isWhitePiece(b); }
@@ -18,6 +20,45 @@ int rowOf(int i) { return i / 8; }
 int colOf(int i) { return i % 8; }
 bool onBoard(int r, int c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
 QString squareName(int i) { return QString(QChar('a' + colOf(i))) + QChar('8' - rowOf(i)); }
+
+void appendLe32(QByteArray &b, quint32 v) {
+    for (int i = 0; i < 4; ++i)
+        b.append(char((v >> (8 * i)) & 0xff));
+}
+void appendLe16(QByteArray &b, quint16 v) {
+    b.append(char(v & 0xff));
+    b.append(char((v >> 8) & 0xff));
+}
+
+// A short synthesized thock: decaying sine plus a touch of noise, no assets.
+QByteArray makeThock(double freq, double ms, double decay, double noise) {
+    const int rate = 22050;
+    const int n = int(rate * ms / 1000.0);
+    QByteArray pcm;
+    pcm.reserve(n * 2);
+    for (int i = 0; i < n; ++i) {
+        const double t = double(i) / rate;
+        const double env = std::exp(-t * decay);
+        const double s = std::sin(2 * M_PI * freq * t) * env * 0.55 +
+                         (double(std::rand()) / RAND_MAX - 0.5) * noise * env;
+        const qint16 v = qint16(qBound(-1.0, s, 1.0) * 32767);
+        appendLe16(pcm, quint16(v));
+    }
+    QByteArray wav;
+    wav.append("RIFF");
+    appendLe32(wav, quint32(36 + pcm.size()));
+    wav.append("WAVEfmt ");
+    appendLe32(wav, 16);
+    appendLe16(wav, 1);
+    appendLe16(wav, 1);
+    appendLe32(wav, rate);
+    appendLe32(wav, rate * 2);
+    appendLe16(wav, 2);
+    appendLe16(wav, 16);
+    wav.append("data");
+    appendLe32(wav, quint32(pcm.size()));
+    return wav + pcm;
+}
 
 const int knightSteps[8][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2}, {1, -2}, {1, 2}, {2, -1}, {2, 1}};
 const int kingSteps[8][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1}, {0, 1}, {1, -1}, {1, 0}, {1, 1}};
@@ -155,6 +196,16 @@ Backend::Backend(QObject *parent) : QObject(parent), m_board(startingBoard()) {
     m_sessionSave.setInterval(400);
     connect(this, &Backend::changed, &m_sessionSave, qOverload<>(&QTimer::start));
     connect(&m_sessionSave, &QTimer::timeout, this, &Backend::saveSession);
+    const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    QDir().mkpath(cache);
+    m_moveSound = cache + "/move.wav";
+    m_captureSound = cache + "/capture.wav";
+    QFile moveFile(m_moveSound);
+    if (!moveFile.exists() && moveFile.open(QIODevice::WriteOnly))
+        moveFile.write(makeThock(190, 70, 60, 0.12));
+    QFile captureFile(m_captureSound);
+    if (!captureFile.exists() && captureFile.open(QIODevice::WriteOnly))
+        captureFile.write(makeThock(320, 90, 45, 0.3));
 }
 
 Backend::~Backend() {
@@ -618,6 +669,7 @@ QString Backend::status() const {
 
 void Backend::applyAndRecord(const Move &move) {
     const QString san = sanForMove(m_board, m_whiteToMove, m_castling, m_ep, move);
+    const bool capture = m_board.at(move.to) != '.' || move.ep;
     if (m_cursor < m_history.size()) {
         m_history.resize(m_cursor);
         m_lineSan.resize(m_cursor);
@@ -638,6 +690,25 @@ void Backend::applyAndRecord(const Move &move) {
     emit changed();
     maybeEngineMove();
     evalRefresh();
+    playSound(capture);
+}
+
+void Backend::playSound(bool capture) {
+    if (!m_soundOn || QGuiApplication::platformName() == "offscreen")
+        return;
+    QString player = QStandardPaths::findExecutable("pw-play");
+    if (player.isEmpty())
+        player = QStandardPaths::findExecutable("paplay");
+    if (player.isEmpty())
+        player = QStandardPaths::findExecutable("aplay");
+    if (player.isEmpty())
+        return;
+    QProcess::startDetached(player, {capture ? m_captureSound : m_moveSound});
+}
+
+void Backend::toggleSound() {
+    m_soundOn = !m_soundOn;
+    emit changed();
 }
 
 void Backend::maybeEngineMove() {
@@ -1611,6 +1682,7 @@ void Backend::saveSession() {
     s["humanWhite"] = m_humanWhite;
     s["flipped"] = m_flipped;
     s["result"] = m_result;
+    s["soundOn"] = m_soundOn;
     QFile file(dataDir() + "/session.json");
     if (file.open(QIODevice::WriteOnly))
         file.write(QJsonDocument::fromVariant(s).toJson());
@@ -1649,6 +1721,7 @@ bool Backend::restoreSession() {
     m_level = qBound(1, savedLevel > 0 ? savedLevel : 3, 5);
     m_humanWhite = s.value("humanWhite").toBool();
     m_flipped = s.value("flipped").toBool();
+    m_soundOn = s.contains("soundOn") ? s.value("soundOn").toBool() : true;
     const QString restoredMode = s.value("mode").toString();
     m_mode = restoredMode.isEmpty() ? QStringLiteral("edit") : restoredMode;
     refreshResult();

@@ -81,5 +81,6 @@
   "Cannot write the library file": "No puedo escribir el archivo de biblioteca",
   "Cannot write %1": "No puedo escribir %1",
   "Cannot read %1": "No puedo leer %1",
-  "PGN contains no moves": "El PGN no contiene jugadas"
+  "PGN contains no moves": "El PGN no contiene jugadas",
+  "Move sound on/off": "Sonido de jugada sí/no"
 }

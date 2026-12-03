@@ -40,6 +40,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString result READ result NOTIFY changed)
     Q_PROPERTY(bool engineDown READ engineDown NOTIFY changed)
     Q_PROPERTY(QVariantList library READ library NOTIFY changed)
+    Q_PROPERTY(bool soundOn READ soundOn NOTIFY changed)
     Q_PROPERTY(QVariantList capturedWhite READ capturedWhite NOTIFY changed)
     Q_PROPERTY(QVariantList capturedBlack READ capturedBlack NOTIFY changed)
     Q_PROPERTY(int materialDiff READ materialDiff NOTIFY changed)
@@ -83,6 +84,7 @@ public:
     QString result() const { return m_result; }
     bool engineDown() const { return m_engineDown; }
     QVariantList library() const { return m_library; }
+    bool soundOn() const { return m_soundOn; }
     QVariantList capturedWhite() const;
     QVariantList capturedBlack() const;
     int materialDiff() const;
@@ -122,6 +124,7 @@ public:
     Q_INVOKABLE bool importPgn(const QString &path);
     Q_INVOKABLE bool restoreSession();
     Q_INVOKABLE void saveSession();
+    Q_INVOKABLE void toggleSound();
 
     static QString dataDir();
     static QVariantList readLibrary();
@@ -191,6 +194,7 @@ private:
     void onEvalOutput();
     void applyAndRecord(const Move &move);
     void maybeEngineMove();
+    void playSound(bool capture);
     State snapshot() const;
 
     QString m_board;
@@ -237,4 +241,7 @@ private:
     QTimer m_replyDelay;
     QVariantList m_library;
     QTimer m_sessionSave;
+    bool m_soundOn = true;
+    QString m_moveSound;
+    QString m_captureSound;
 };

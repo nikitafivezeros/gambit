@@ -81,5 +81,6 @@
   "Cannot write the library file": "Не можу записати файл бібліотеки",
   "Cannot write %1": "Не можу записати %1",
   "Cannot read %1": "Не можу прочитати %1",
-  "PGN contains no moves": "У PGN немає ходів"
+  "PGN contains no moves": "У PGN немає ходів",
+  "Move sound on/off": "Звук ходу увімк/вимк"
 }
