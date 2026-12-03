@@ -12,6 +12,137 @@ class GambitTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+    }
+
+    void librarySaveLoadDelete()
+    {
+        Backend backend;
+        QVERIFY(backend.applySan("e4"));
+        QVERIFY(backend.applySan("e5"));
+        backend.saveToLibrary("Italian");
+        QCOMPARE(backend.library().size(), 1);
+        backend.reset();
+        backend.loadFromLibrary(0);
+        QCOMPARE(backend.cursor(), 2);
+        QCOMPARE(backend.line(), QString("1. e4 e5"));
+        backend.deleteFromLibrary(0);
+        QCOMPARE(backend.library().size(), 0);
+    }
+
+    void sessionRestores()
+    {
+        Backend backend;
+        QVERIFY(backend.applySan("e4"));
+        QVERIFY(backend.applySan("c5"));
+        backend.saveSession();
+        Backend other;
+        QVERIFY(other.restoreSession());
+        QCOMPARE(other.fen(), backend.fen());
+        QCOMPARE(other.line(), backend.line());
+        QCOMPARE(other.cursor(), 2);
+    }
+
+    void pgnRoundTrip()
+    {
+        Backend backend;
+        QVERIFY(backend.applySan("e4"));
+        QVERIFY(backend.applySan("e5"));
+        QVERIFY(backend.applySan("Nf3"));
+        QTemporaryDir dir;
+        const QString path = dir.filePath("game.pgn");
+        QVERIFY(backend.exportPgn(path));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString setup, error;
+        QStringList sans;
+        QVERIFY(Backend::parsePgn(QString::fromUtf8(file.readAll()), setup, sans, error));
+        QCOMPARE(sans, QStringList({"e4", "e5", "Nf3"}));
+        Backend other;
+        QVERIFY(other.importPgn(path));
+        QCOMPARE(other.line(), backend.line());
+    }
+
+    void cliFenCheck()
+    {
+        QProcess proc;
+        proc.start(QCoreApplication::applicationDirPath() + "/../gambit",
+                   {"fen", "check", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"});
+        QVERIFY(proc.waitForFinished(5000));
+        QCOMPARE(proc.exitCode(), 0);
+        QProcess bad;
+        bad.start(QCoreApplication::applicationDirPath() + "/../gambit", {"fen", "check", "8/8/8/8/8/8/8/K7 w"});
+        QVERIFY(bad.waitForFinished(5000));
+        QCOMPARE(bad.exitCode(), 1);
+    }
+
+    void movePieceAndTargets()
+    {
+        Backend backend;
+        backend.movePiece(52, 36);
+        QCOMPARE(backend.pieceAt(36), QString("P"));
+        backend.movePiece(0, 40); // illegal free move in edit is allowed (editor)
+        QCOMPARE(backend.pieceAt(40), QString("r"));
+    }
+
+    void fakeEngineHandshakeAndCrash()
+    {
+        QTemporaryDir dir;
+        const QString script = dir.filePath("stockfish");
+        auto writeScript = [&](const QByteArray &body) {
+            QFile file(script);
+            if (!file.open(QIODevice::WriteOnly))
+                return false;
+            file.write(body);
+            file.close();
+            return QFile::setPermissions(script, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        QVERIFY(writeScript("#!/bin/sh\nwhile IFS= read -r line; do\n"
+                            "case \"$line\" in\n"
+                            "uci) echo uciok;;\n"
+                            "isready) echo readyok;;\n"
+                            "go*) echo \"info depth 1 score cp 20\"; echo bestmove a7a6;;\n"
+                            "stop) echo bestmove a7a6;;\n"
+                            "quit) exit 0;;\n"
+                            "esac\ndone\n"));
+        const QByteArray oldPath = qgetenv("PATH");
+        qputenv("PATH", dir.path().toUtf8() + ":" + oldPath);
+        {
+            Backend backend;
+            backend.toggleMode();
+            QCOMPARE(backend.mode(), QString("play"));
+            QVERIFY(backend.applySan("e4"));
+            QTRY_VERIFY_WITH_TIMEOUT(backend.cursor() == 2, 8000);
+            QCOMPARE(backend.pieceAt(16), QString("p")); // a7a6
+            QVERIFY(!backend.eval().isEmpty());
+            QVERIFY(backend.targetsFrom(36).contains(28)); // e4-e5 after 1.e4 a6
+            // crash on go
+            QVERIFY(writeScript("#!/bin/sh\nwhile IFS= read -r line; do\n"
+                                "case \"$line\" in\n"
+                                "uci) echo uciok;;\n"
+                                "isready) echo readyok;;\n"
+                                "go*) exit 1;;\n"
+                                "esac\ndone\n"));
+            backend.restartEngine();
+            QVERIFY(backend.applySan("d4"));
+            QTRY_VERIFY_WITH_TIMEOUT(backend.engineDown(), 8000);
+            QVERIFY(!backend.error().isEmpty());
+            QVERIFY(writeScript("#!/bin/sh\nwhile IFS= read -r line; do\n"
+                                "case \"$line\" in\n"
+                                "uci) echo uciok;;\n"
+                                "isready) echo readyok;;\n"
+                                "go*) echo bestmove a7a6;;\n"
+                                "stop) echo bestmove a7a6;;\n"
+                                "quit) exit 0;;\n"
+                                "esac\ndone\n"));
+            backend.restartEngine();
+            QTRY_VERIFY_WITH_TIMEOUT(!backend.engineDown(), 8000);
+        }
+        qputenv("PATH", oldPath);
+    }
+
     void startingPositionFen()
     {
         Backend backend;

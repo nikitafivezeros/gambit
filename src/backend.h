@@ -39,6 +39,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList bestMove READ bestMove NOTIFY changed)
     Q_PROPERTY(QString result READ result NOTIFY changed)
     Q_PROPERTY(bool engineDown READ engineDown NOTIFY changed)
+    Q_PROPERTY(QVariantList library READ library NOTIFY changed)
     Q_PROPERTY(QVariantList capturedWhite READ capturedWhite NOTIFY changed)
     Q_PROPERTY(QVariantList capturedBlack READ capturedBlack NOTIFY changed)
     Q_PROPERTY(int materialDiff READ materialDiff NOTIFY changed)
@@ -81,6 +82,7 @@ public:
     QVariantList bestMove() const;
     QString result() const { return m_result; }
     bool engineDown() const { return m_engineDown; }
+    QVariantList library() const { return m_library; }
     QVariantList capturedWhite() const;
     QVariantList capturedBlack() const;
     int materialDiff() const;
@@ -111,6 +113,23 @@ public:
     Q_INVOKABLE void copyLine();
     Q_INVOKABLE void toggleAnalysis();
     Q_INVOKABLE void restartEngine();
+    Q_INVOKABLE void movePiece(int from, int to);
+    Q_INVOKABLE QVariantList targetsFrom(int from) const;
+    Q_INVOKABLE void saveToLibrary(const QString &name);
+    Q_INVOKABLE void loadFromLibrary(int index);
+    Q_INVOKABLE void deleteFromLibrary(int index);
+    Q_INVOKABLE bool exportPgn(const QString &path);
+    Q_INVOKABLE bool importPgn(const QString &path);
+    Q_INVOKABLE bool restoreSession();
+    Q_INVOKABLE void saveSession();
+
+    static QString dataDir();
+    static QVariantList readLibrary();
+    static bool writeLibrary(const QVariantList &entries);
+    static QVariantMap readSession();
+    static QString pgnText(const QString &startFen, const QStringList &lineSan, const QString &result);
+    static bool parsePgn(const QString &text, QString &setupFen, QStringList &sans, QString &error);
+    static bool validatePlayFen(const QString &board, bool side, QString &error);
 
     static QString sanForMove(const QString &board, bool white, const QString &castling, int ep,
                               const Move &move);
@@ -120,6 +139,9 @@ public:
     static QString boardToFen(const QString &board, bool whiteToMove, const QString &castling,
                               int ep, int halfmove, int fullmove);
     static bool parseFen(const QString &fen, QString &board, bool &whiteToMove, QString &error);
+    static bool parseFenFull(const QString &fen, QString &board, bool &whiteToMove, QString &castling,
+                             int &ep, int &halfmove, int &fullmove, QString &error);
+    static Move moveFromUci(const QString &board, const QString &uci);
     static QString startingBoard();
     static QVector<Move> legalMoves(const QString &board, bool white, const QString &castling, int ep);
     static bool attacked(const QString &board, int sq, bool byWhite);
@@ -213,4 +235,6 @@ private:
     int m_bestTo = -1;
     bool m_engineDown = false;
     QTimer m_replyDelay;
+    QVariantList m_library;
+    QTimer m_sessionSave;
 };

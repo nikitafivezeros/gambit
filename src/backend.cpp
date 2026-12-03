@@ -1,8 +1,13 @@
 #include "backend.h"
 
 #include <QClipboard>
+#include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
 
@@ -145,6 +150,11 @@ Backend::Backend(QObject *parent) : QObject(parent), m_board(startingBoard()) {
         if (m_mode == "play" && m_result.isEmpty() && m_whiteToMove != m_humanWhite)
             engineGo();
     });
+    m_library = readLibrary();
+    m_sessionSave.setSingleShot(true);
+    m_sessionSave.setInterval(400);
+    connect(this, &Backend::changed, &m_sessionSave, qOverload<>(&QTimer::start));
+    connect(&m_sessionSave, &QTimer::timeout, this, &Backend::saveSession);
 }
 
 Backend::~Backend() {
@@ -199,6 +209,69 @@ QString Backend::boardToFen(const QString &board, bool whiteToMove, const QStrin
     return ranks.join('/') + (whiteToMove ? " w" : " b") + " " +
            (castling.isEmpty() ? "-" : castling) + " " + (ep < 0 ? "-" : squareName(ep)) + " " +
            QString::number(halfmove) + " " + QString::number(fullmove);
+}
+
+bool Backend::parseFenFull(const QString &fen, QString &board, bool &whiteToMove, QString &castling,
+                           int &ep, int &halfmove, int &fullmove, QString &error) {
+    if (!parseFen(fen, board, whiteToMove, error))
+        return false;
+    const QStringList fields = fen.trimmed().split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+    castling.clear();
+    ep = -1;
+    halfmove = 0;
+    fullmove = 1;
+    if (fields.size() > 2 && fields.at(2) != "-") {
+        for (const QChar c : fields.at(2)) {
+            if (!QStringLiteral("KQkq").contains(c)) {
+                error = tr("Invalid FEN: bad castling rights");
+                return false;
+            }
+        }
+        for (const QChar c : QStringLiteral("KQkq"))
+            if (fields.at(2).contains(c))
+                castling += c;
+    }
+    if (fields.size() > 3 && fields.at(3) != "-") {
+        static const QRegularExpression epRe("^[a-h][1-8]$");
+        if (!epRe.match(fields.at(3)).hasMatch()) {
+            error = tr("Invalid FEN: bad en-passant square");
+            return false;
+        }
+        ep = (8 - (fields.at(3).at(1).digitValue())) * 8 + (fields.at(3).at(0).toLatin1() - 'a');
+    }
+    if (fields.size() > 4) {
+        bool ok = false;
+        halfmove = fields.at(4).toInt(&ok);
+        if (!ok || halfmove < 0) {
+            error = tr("Invalid FEN: bad move counters");
+            return false;
+        }
+    }
+    if (fields.size() > 5) {
+        bool ok = false;
+        fullmove = fields.at(5).toInt(&ok);
+        if (!ok || fullmove < 1) {
+            error = tr("Invalid FEN: bad move counters");
+            return false;
+        }
+    }
+    return true;
+}
+
+Backend::Move Backend::moveFromUci(const QString &board, const QString &uci) {
+    Move m;
+    if (uci.size() < 4)
+        return m;
+    m.from = (8 - (uci.at(1).digitValue())) * 8 + (uci.at(0).toLatin1() - 'a');
+    m.to = (8 - (uci.at(3).digitValue())) * 8 + (uci.at(2).toLatin1() - 'a');
+    if (uci.size() >= 5)
+        m.promo = uci.at(4).toUpper();
+    const QChar piece = board.at(m.from);
+    if (piece.toUpper() == 'K' && qAbs(m.to - m.from) == 2)
+        m.castle = true;
+    if (piece.toUpper() == 'P' && board.at(m.to) == '.' && colOf(m.from) != colOf(m.to))
+        m.ep = true;
+    return m;
 }
 
 bool Backend::parseFen(const QString &fen, QString &board, bool &whiteToMove, QString &error) {
@@ -445,6 +518,76 @@ QString Backend::posKey(const QString &board, bool white, const QString &castlin
     return board + '|' + (white ? 'w' : 'b') + '|' + castling + '|' + QString::number(ep);
 }
 
+bool Backend::validatePlayFen(const QString &board, bool side, QString &error) {
+    int kings[2] = {0, 0};
+    for (int i = 0; i < 64; ++i) {
+        const QChar c = board.at(i);
+        if (c == 'K') ++kings[0];
+        if (c == 'k') ++kings[1];
+        if ((c == 'P' || c == 'p') && (rowOf(i) == 0 || rowOf(i) == 7)) {
+            error = tr("Invalid FEN: pawns cannot stand on rank 1 or 8");
+            return false;
+        }
+    }
+    if (kings[0] != 1 || kings[1] != 1) {
+        error = tr("Invalid FEN: each side needs exactly one king");
+        return false;
+    }
+    if (inCheck(board, !side)) {
+        error = tr("Invalid FEN: side not to move is in check");
+        return false;
+    }
+    return true;
+}
+
+void Backend::movePiece(int from, int to) {
+    if (from < 0 || from >= 64 || to < 0 || to >= 64 || from == to)
+        return;
+    if (m_mode == "play") {
+        if (m_thinking || !m_result.isEmpty() || promoPending())
+            return;
+        if (m_board.at(from) == '.' || isWhitePiece(m_board.at(from)) != m_humanWhite)
+            return;
+        const auto moves = legalMoves(m_board, m_whiteToMove, m_castling, m_ep);
+        for (const Move &m : moves) {
+            if (m.from == from && m.to == to) {
+                if (!m.promo.isNull()) {
+                    m_pendingFrom = from;
+                    m_pendingTo = to;
+                    m_selected = -1;
+                    emit changed();
+                    return;
+                }
+                pushUndo();
+                applyAndRecord(m);
+                return;
+            }
+        }
+        return;
+    }
+    if (m_board.at(from) == '.')
+        return;
+    pushUndo();
+    const Move move{from, to, QChar(), false, false};
+    invalidateRights();
+    applyAndRecord(move);
+    emit changed();
+}
+
+QVariantList Backend::targetsFrom(int from) const {
+    QVariantList targets;
+    if (from < 0 || from >= 64 || m_board.at(from) == '.')
+        return targets;
+    if (m_mode == "play") {
+        if (m_thinking || !m_result.isEmpty() || isWhitePiece(m_board.at(from)) != m_humanWhite)
+            return targets;
+        for (const Move &m : legalMoves(m_board, m_whiteToMove, m_castling, m_ep))
+            if (m.from == from)
+                targets.append(m.to);
+    }
+    return targets;
+}
+
 void Backend::invalidateRights() {
     m_castling.clear();
     m_ep = -1;
@@ -618,69 +761,18 @@ bool Backend::loadFen(const QString &fen) {
         return false;
     }
     if (m_mode == "play") {
-        int kings[2] = {0, 0};
-        for (int i = 0; i < 64; ++i) {
-            const QChar c = board.at(i);
-            if (c == 'K') ++kings[0];
-            if (c == 'k') ++kings[1];
-            if ((c == 'P' || c == 'p') && (rowOf(i) == 0 || rowOf(i) == 7)) {
-                m_error = tr("Invalid FEN: pawns cannot stand on rank 1 or 8");
-                emit changed();
-                return false;
-            }
-        }
-        if (kings[0] != 1 || kings[1] != 1) {
-            m_error = tr("Invalid FEN: each side needs exactly one king");
-            emit changed();
-            return false;
-        }
-        if (inCheck(board, !side)) {
-            m_error = tr("Invalid FEN: side not to move is in check");
+        if (!validatePlayFen(board, side, error)) {
+            m_error = error;
             emit changed();
             return false;
         }
     }
-    const QStringList fields = fen.trimmed().split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
     QString castling;
     int ep = -1, half = 0, full = 1;
-    if (fields.size() > 2 && fields.at(2) != "-") {
-        for (const QChar c : fields.at(2)) {
-            if (!QStringLiteral("KQkq").contains(c)) {
-                m_error = tr("Invalid FEN: bad castling rights");
-                emit changed();
-                return false;
-            }
-        }
-        for (const QChar c : QStringLiteral("KQkq"))
-            if (fields.at(2).contains(c))
-                castling += c;
-    }
-    if (fields.size() > 3 && fields.at(3) != "-") {
-        static const QRegularExpression epRe("^[a-h][1-8]$");
-        if (!epRe.match(fields.at(3)).hasMatch()) {
-            m_error = tr("Invalid FEN: bad en-passant square");
-            emit changed();
-            return false;
-        }
-        ep = (8 - (fields.at(3).at(1).digitValue())) * 8 + (fields.at(3).at(0).toLatin1() - 'a');
-    }
-    if (fields.size() > 4) {
-        bool ok = false;
-        half = fields.at(4).toInt(&ok);
-        if (!ok || half < 0) {
-            m_error = tr("Invalid FEN: bad move counters");
-            emit changed();
-            return false;
-        }
-    }
-    if (fields.size() > 5) {
-        bool ok = false;
-        full = fields.at(5).toInt(&ok);
-        if (!ok || full < 1) {
-            m_error = tr("Invalid FEN: bad move counters");
-            emit changed();
-            return false;
-        }
+    if (!parseFenFull(fen, board, side, castling, ep, half, full, error)) {
+        m_error = error;
+        emit changed();
+        return false;
     }
     pushUndo(true);
     m_board = board;
@@ -1391,4 +1483,276 @@ void Backend::restartEngine() {
     maybeEngineMove();
     evalRefresh();
     emit changed();
+}
+
+QString Backend::dataDir() {
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dir);
+    return dir;
+}
+
+QVariantList Backend::readLibrary() {
+    QFile file(dataDir() + "/library.json");
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QVariantList out;
+    for (const auto &v : QJsonDocument::fromJson(file.readAll()).array())
+        out.append(v.toObject().toVariantMap());
+    return out;
+}
+
+bool Backend::writeLibrary(const QVariantList &entries) {
+    QJsonArray arr;
+    for (const auto &v : entries)
+        arr.append(QJsonObject::fromVariantMap(v.toMap()));
+    QFile file(dataDir() + "/library.json");
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    return file.write(QJsonDocument(arr).toJson()) > 0;
+}
+
+QVariantMap Backend::readSession() {
+    QFile file(dataDir() + "/session.json");
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.readAll()).object().toVariantMap();
+}
+
+void Backend::saveToLibrary(const QString &name) {
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty()) {
+        m_error = tr("Name is empty");
+        emit changed();
+        return;
+    }
+    QVariantMap entry;
+    entry["name"] = trimmed;
+    entry["fen"] = fen();
+    entry["startFen"] = m_startFen;
+    entry["history"] = m_history;
+    entry["lineSan"] = m_lineSan;
+    entry["cursor"] = m_cursor;
+    entry["line"] = line();
+    entry["saved"] = QDateTime::currentDateTime().toString(Qt::ISODate);
+    QVariantList lib = m_library;
+    bool replaced = false;
+    for (int i = 0; i < lib.size(); ++i) {
+        if (lib.at(i).toMap().value("name").toString() == trimmed) {
+            lib[i] = entry;
+            replaced = true;
+        }
+    }
+    if (!replaced)
+        lib.append(entry);
+    if (writeLibrary(lib)) {
+        m_library = lib;
+        m_error.clear();
+    } else {
+        m_error = tr("Cannot write the library file");
+    }
+    emit changed();
+}
+
+void Backend::loadFromLibrary(int index) {
+    if (index < 0 || index >= m_library.size())
+        return;
+    const QVariantMap entry = m_library.at(index).toMap();
+    const QString savedMode = m_mode;
+    m_mode = "edit";
+    if (!loadFen(entry.value("fen").toString())) {
+        m_mode = savedMode;
+        return;
+    }
+    m_startFen = entry.value("startFen").toString();
+    m_history = entry.value("history").toStringList();
+    m_lineSan = entry.value("lineSan").toStringList();
+    m_cursor = qBound(0, entry.value("cursor").toInt(), m_history.size());
+    QString b0, err0, cast0;
+    bool side0 = true;
+    int ep0 = -1, h0 = 0, f0 = 1;
+    if (parseFenFull(m_startFen, b0, side0, cast0, ep0, h0, f0, err0)) {
+        m_posKeys = QStringList{posKey(b0, side0, cast0, ep0)};
+        for (int i = 0; i < m_cursor; ++i) {
+            const Move m = moveFromUci(b0, m_history.at(i));
+            b0 = applyMove(b0, m, side0, cast0, ep0, h0, f0);
+            side0 = !side0;
+            m_posKeys += posKey(b0, side0, cast0, ep0);
+        }
+    }
+    m_mode = savedMode;
+    refreshResult();
+    emit changed();
+    evalRefresh();
+}
+
+void Backend::deleteFromLibrary(int index) {
+    if (index < 0 || index >= m_library.size())
+        return;
+    QVariantList lib = m_library;
+    lib.removeAt(index);
+    if (writeLibrary(lib)) {
+        m_library = lib;
+        m_error.clear();
+    } else {
+        m_error = tr("Cannot write the library file");
+    }
+    emit changed();
+}
+
+void Backend::saveSession() {
+    QVariantMap s;
+    s["fen"] = fen();
+    s["startFen"] = m_startFen;
+    s["history"] = m_history;
+    s["lineSan"] = m_lineSan;
+    s["cursor"] = m_cursor;
+    s["mode"] = m_mode;
+    s["level"] = m_level;
+    s["humanWhite"] = m_humanWhite;
+    s["flipped"] = m_flipped;
+    s["result"] = m_result;
+    QFile file(dataDir() + "/session.json");
+    if (file.open(QIODevice::WriteOnly))
+        file.write(QJsonDocument::fromVariant(s).toJson());
+}
+
+bool Backend::restoreSession() {
+    const QVariantMap s = readSession();
+    const QString fen = s.value("fen").toString();
+    if (fen.isEmpty())
+        return false;
+    const QString savedMode = m_mode;
+    m_mode = "edit";
+    if (!loadFen(fen)) {
+        m_mode = savedMode;
+        return false;
+    }
+    m_startFen = s.value("startFen").toString();
+    if (m_startFen.isEmpty())
+        m_startFen = fen;
+    m_history = s.value("history").toStringList();
+    m_lineSan = s.value("lineSan").toStringList();
+    m_cursor = qBound(0, s.value("cursor").toInt(), m_history.size());
+    QString b0, err0, cast0;
+    bool side0 = true;
+    int ep0 = -1, h0 = 0, f0 = 1;
+    if (parseFenFull(m_startFen, b0, side0, cast0, ep0, h0, f0, err0)) {
+        m_posKeys = QStringList{posKey(b0, side0, cast0, ep0)};
+        for (int i = 0; i < m_cursor; ++i) {
+            const Move m = moveFromUci(b0, m_history.at(i));
+            b0 = applyMove(b0, m, side0, cast0, ep0, h0, f0);
+            side0 = !side0;
+            m_posKeys += posKey(b0, side0, cast0, ep0);
+        }
+    }
+    const int savedLevel = s.value("level").toInt();
+    m_level = qBound(1, savedLevel > 0 ? savedLevel : 3, 5);
+    m_humanWhite = s.value("humanWhite").toBool();
+    m_flipped = s.value("flipped").toBool();
+    const QString restoredMode = s.value("mode").toString();
+    m_mode = restoredMode.isEmpty() ? QStringLiteral("edit") : restoredMode;
+    refreshResult();
+    emit changed();
+    if (m_mode == "play") {
+        evalRefresh();
+        maybeEngineMove();
+    }
+    return true;
+}
+
+QString Backend::pgnText(const QString &startFen, const QStringList &lineSan, const QString &result) {
+    QString token = "*";
+    if (result == "mate-white")
+        token = "1-0";
+    else if (result == "mate-black")
+        token = "0-1";
+    else if (!result.isEmpty())
+        token = "1/2-1/2";
+    QString pgn = "[Event \"Gambit\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n"
+                  "[White \"?\"]\n[Black \"?\"]\n[Result \"" + token + "\"]\n";
+    if (startFen != boardToFen(startingBoard(), true, "KQkq", -1, 0, 1))
+        pgn += "[SetUp \"1\"]\n[FEN \"" + startFen + "\"]\n";
+    pgn += "\n";
+    const bool startWhite = startFen.split(' ').value(1) == "w";
+    for (int i = 0; i < lineSan.size(); ++i) {
+        const bool whiteMove = (i % 2 == 0) == startWhite;
+        const int number = 1 + (i + (startWhite ? 0 : 1)) / 2;
+        if (whiteMove)
+            pgn += QString::number(number) + ". ";
+        else if (i == 0)
+            pgn += QString::number(number) + "... ";
+        pgn += lineSan.at(i) + " ";
+    }
+    return pgn + token + "\n";
+}
+
+bool Backend::parsePgn(const QString &text, QString &setupFen, QStringList &sans, QString &error) {
+    setupFen = boardToFen(startingBoard(), true, "KQkq", -1, 0, 1);
+    QString body;
+    bool haveSetup = false;
+    QString fenHeader;
+    for (const QString &line : text.split('\n')) {
+        const QString trimmed = line.trimmed();
+        if (trimmed.startsWith('[')) {
+            if (trimmed.startsWith("[FEN "))
+                fenHeader = trimmed.mid(5).remove('"').remove(']').trimmed();
+            if (trimmed.startsWith("[SetUp ") && trimmed.contains("\"1\""))
+                haveSetup = true;
+            continue;
+        }
+        body += line + "\n";
+    }
+    if (haveSetup && !fenHeader.isEmpty())
+        setupFen = fenHeader;
+    body.remove(QRegularExpression("\\{[^}]*\\}"));
+    body.remove(QRegularExpression(";[^\\n]*"));
+    body.remove(QRegularExpression("\\$\\d+"));
+    body.remove(QRegularExpression("\\d+\\.(\\.\\.)?"));
+    sans.clear();
+    for (const QString &t : body.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts)) {
+        if (t == "1-0" || t == "0-1" || t == "1/2-1/2" || t == "*")
+            continue;
+        sans.append(t);
+    }
+    if (sans.isEmpty()) {
+        error = tr("PGN contains no moves");
+        return false;
+    }
+    return true;
+}
+
+bool Backend::exportPgn(const QString &path) {
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        m_error = tr("Cannot write %1").arg(path);
+        emit changed();
+        return false;
+    }
+    file.write(pgnText(m_startFen, m_lineSan, m_result).toUtf8());
+    m_error.clear();
+    emit changed();
+    return true;
+}
+
+bool Backend::importPgn(const QString &path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        m_error = tr("Cannot read %1").arg(path);
+        emit changed();
+        return false;
+    }
+    QString setupFen, error;
+    QStringList sans;
+    if (!parsePgn(QString::fromUtf8(file.readAll()), setupFen, sans, error)) {
+        m_error = error;
+        emit changed();
+        return false;
+    }
+    if (!loadFen(setupFen))
+        return false;
+    for (const QString &san : sans) {
+        if (!applySan(san))
+            return false;
+    }
+    return true;
 }

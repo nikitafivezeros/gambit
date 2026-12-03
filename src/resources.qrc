@@ -3,5 +3,9 @@
         <file alias="Main.qml">Main.qml</file>
         <file alias="ChessPiece.qml">ChessPiece.qml</file>
         <file alias="i18n/ru.json">i18n/ru.json</file>
+        <file alias="i18n/de.json">i18n/de.json</file>
+        <file alias="i18n/es.json">i18n/es.json</file>
+        <file alias="i18n/fr.json">i18n/fr.json</file>
+        <file alias="i18n/uk.json">i18n/uk.json</file>
     </qresource>
 </RCC>

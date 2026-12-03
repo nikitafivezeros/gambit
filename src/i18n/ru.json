@@ -65,5 +65,21 @@
   "Invalid FEN: rank %1 overflows": "Неверный FEN: ряд %1 переполнен",
   "Invalid FEN: unexpected '%1'": "Неверный FEN: неожиданный «%1»",
   "Invalid FEN: rank %1 has %2 files": "Неверный FEN: в ряду %1 только %2 клеток",
-  "Invalid FEN: side to move must be w or b": "Неверный FEN: очередь хода — w или b"
+  "Invalid FEN: side to move must be w or b": "Неверный FEN: очередь хода — w или b",
+  "Library": "Библиотека",
+  "Save position": "Сохранить позицию",
+  "Name (chapter, variation)": "Имя (глава, вариант)",
+  "Save": "Сохранить",
+  "Delete": "Удалить",
+  "Empty — save with Ctrl+S": "Пусто — сохрани через Ctrl+S",
+  "Click to load, Ctrl+S saves current": "Клик загружает, Ctrl+S сохраняет текущую",
+  "Save to library": "Сохранить в библиотеку",
+  "Open PGN": "Открыть PGN",
+  "Export PGN": "Экспорт PGN",
+  "Drag or click-click to move": "Ход: перетаскивание или клик-клик",
+  "Name is empty": "Имя пустое",
+  "Cannot write the library file": "Не могу записать файл библиотеки",
+  "Cannot write %1": "Не могу записать %1",
+  "Cannot read %1": "Не могу прочитать %1",
+  "PGN contains no moves": "В PGN нет ходов"
 }

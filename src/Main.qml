@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 ApplicationWindow {
@@ -18,6 +19,13 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
 
     property bool helpVisible: false
+    property bool libraryVisible: false
+    property bool saveVisible: false
+    property int dragFrom: -1
+    property bool dragging: false
+    property real dragX: 0
+    property real dragY: 0
+    property var legalTargets: backend.fen.length ? backend.targetsFrom(dragFrom >= 0 ? dragFrom : backend.selected) : []
     readonly property color pieceLight: theme.mode === "light" ? theme.background : theme.foreground
     readonly property color pieceDark: theme.mode === "light" ? theme.foreground : theme.background
     readonly property color squareLight: theme.background
@@ -43,10 +51,14 @@ ApplicationWindow {
     Shortcut { sequence: "3"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(3) }
     Shortcut { sequence: "4"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(4) }
     Shortcut { sequence: "5"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(5) }
-    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: backend.promoPending ? backend.choosePromo("Q") : (win.helpVisible ? win.helpVisible = false : backend.selectPalette("")) }
+    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: backend.promoPending ? backend.choosePromo("Q") : (win.helpVisible ? win.helpVisible = false : (win.libraryVisible ? win.libraryVisible = false : (win.saveVisible ? win.saveVisible = false : backend.selectPalette(""))) ) }
     Shortcut { sequence: "Left"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.stepBack() }
     Shortcut { sequence: "Right"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.stepForward() }
     Shortcut { sequence: "Ctrl+Shift+C"; context: Qt.ApplicationShortcut; onActivated: backend.copyLine() }
+    Shortcut { sequence: "L"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: win.libraryVisible = !win.libraryVisible }
+    Shortcut { sequence: "Ctrl+S"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: win.saveVisible = true }
+    Shortcut { sequence: "Ctrl+O"; context: Qt.ApplicationShortcut; onActivated: openDialog.open() }
+    Shortcut { sequence: "Ctrl+E"; context: Qt.ApplicationShortcut; onActivated: saveDialog.open() }
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: backend.promoPending; onActivated: backend.choosePromo("Q") }
     Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; enabled: backend.promoPending; onActivated: backend.choosePromo("R") }
     Shortcut { sequence: "B"; context: Qt.ApplicationShortcut; enabled: backend.promoPending; onActivated: backend.choosePromo("B") }
@@ -57,6 +69,7 @@ ApplicationWindow {
     // Right-to-left languages mirror the window; the Translator sets the
     // application's layout direction.
     Item {
+        id: rootItem
         anchors.fill: parent
         LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
         LayoutMirroring.childrenInherit: true
@@ -108,12 +121,23 @@ ApplicationWindow {
                                     opacity: parent.isLast ? 0.3 : 0
                                 }
 
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: parent.width * 0.28
+                                    height: width
+                                    radius: width / 2
+                                    color: theme.accent
+                                    opacity: 0.35
+                                    visible: backend.mode === "play" && win.legalTargets.indexOf(parent.boardIndex) >= 0
+                                }
+
                                 ChessPiece {
                                     anchors.fill: parent
                                     glyph: parent.piece === "." ? "" : win.glyph(parent.piece)
                                     pixelSize: Math.round(parent.height * 0.72)
                                     fill: parent.piece === parent.piece.toUpperCase() ? win.pieceLight : win.pieceDark
                                     rim: parent.piece === parent.piece.toUpperCase() ? win.pieceDark : win.pieceLight
+                                    opacity: win.dragging && win.dragFrom === parent.boardIndex ? 0 : 1
                                 }
 
                                 Text {
@@ -140,11 +164,52 @@ ApplicationWindow {
                                     anchors.fill: parent
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
+                                    onPressed: function(mouse) {
+                                        if (mouse.button !== Qt.LeftButton)
+                                            return;
+                                        const movable = backend.mode === "edit" ||
+                                            (!backend.thinking && backend.result === "" &&
+                                             (parent.piece === parent.piece.toUpperCase()) === backend.humanWhite);
+                                        if (parent.piece !== "." && movable) {
+                                            win.dragFrom = parent.boardIndex;
+                                            win.dragging = false;
+                                            const p = mapToItem(rootItem, mouse.x, mouse.y);
+                                            win.dragX = p.x;
+                                            win.dragY = p.y;
+                                        }
+                                    }
+                                    onPositionChanged: function(mouse) {
+                                        if (win.dragFrom < 0)
+                                            return;
+                                        const p = mapToItem(rootItem, mouse.x, mouse.y);
+                                        if (!win.dragging && Math.hypot(p.x - win.dragX, p.y - win.dragY) > 8)
+                                            win.dragging = true;
+                                        if (win.dragging) {
+                                            win.dragX = p.x;
+                                            win.dragY = p.y;
+                                        }
+                                    }
+                                    onReleased: function(mouse) {
+                                        if (mouse.button === Qt.LeftButton) {
+                                            if (win.dragging) {
+                                                const p = mapToItem(board, mouse.x, mouse.y);
+                                                const col = Math.floor(p.x / (board.width / 8));
+                                                const row = Math.floor(p.y / (board.height / 8));
+                                                if (row >= 0 && row < 8 && col >= 0 && col < 8) {
+                                                    const vr = backend.flipped ? 7 - row : row;
+                                                    const vc = backend.flipped ? 7 - col : col;
+                                                    backend.movePiece(win.dragFrom, vr * 8 + vc);
+                                                }
+                                            } else {
+                                                backend.clickSquare(parent.boardIndex);
+                                            }
+                                        }
+                                        win.dragFrom = -1;
+                                        win.dragging = false;
+                                    }
                                     onClicked: function(mouse) {
                                         if (mouse.button === Qt.RightButton)
-                                            backend.removePiece(parent.boardIndex)
-                                        else
-                                            backend.clickSquare(parent.boardIndex)
+                                            backend.removePiece(parent.boardIndex);
                                     }
                                 }
                             }
@@ -154,7 +219,7 @@ ApplicationWindow {
                     Canvas {
                         id: arrowCanvas
                         anchors.fill: parent
-                        visible: backend.bestMove.length === 2
+                        visible: backend.analyzing && backend.bestMove.length === 2
                         onPaint: {
                             const ctx = getContext("2d");
                             ctx.reset();
@@ -507,6 +572,193 @@ ApplicationWindow {
             }
         }
 
+        ChessPiece {
+            id: dragGhost
+            z: 10
+            visible: win.dragging && win.dragFrom >= 0
+            glyph: win.dragFrom >= 0 ? win.glyph(backend.pieceAt(win.dragFrom)) : ""
+            pixelSize: Math.round(board.width / 8 * 0.72)
+            fill: backend.pieceAt(win.dragFrom) === backend.pieceAt(win.dragFrom).toUpperCase() ? win.pieceLight : win.pieceDark
+            rim: backend.pieceAt(win.dragFrom) === backend.pieceAt(win.dragFrom).toUpperCase() ? win.pieceDark : win.pieceLight
+            x: win.dragX - width / 2
+            y: win.dragY - height / 2
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            visible: win.libraryVisible
+            color: Qt.rgba(0, 0, 0, 0.5)
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: win.libraryVisible = false
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 40, 440)
+                height: Math.min(parent.height - 80, libraryColumn.height + 32)
+                color: theme.background
+                radius: theme.radius
+                border.width: 1
+                border.color: theme.muted
+
+                ColumnLayout {
+                    id: libraryColumn
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 16
+                    spacing: 8
+
+                    Label {
+                        text: qsTr("Library")
+                        color: theme.foreground
+                        font.bold: true
+                        font.pixelSize: 14
+                    }
+
+                    ListView {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(300, contentHeight)
+                        clip: true
+                        model: backend.library
+                        spacing: 4
+
+                        delegate: Item {
+                            id: libRow
+                            required property var modelData
+                            required property int index
+                            width: ListView.view.width
+                            height: libInner.height
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    backend.loadFromLibrary(libRow.index);
+                                    win.libraryVisible = false;
+                                }
+                            }
+
+                            RowLayout {
+                                id: libInner
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                spacing: 6
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+
+                                    Label {
+                                        text: libRow.modelData.name
+                                        color: theme.foreground
+                                        font.pixelSize: 12
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                    Label {
+                                        text: libRow.modelData.line || libRow.modelData.fen
+                                        color: theme.muted
+                                        font.pixelSize: 10
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                ToolButton {
+                                    text: "\u2715"
+                                    font.pixelSize: 12
+                                    onClicked: backend.deleteFromLibrary(libRow.index)
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Delete")
+                                }
+                            }
+                        }
+                    }
+
+                    Label {
+                        text: backend.library.length === 0 ? qsTr("Empty — save with Ctrl+S") : qsTr("Click to load, Ctrl+S saves current")
+                        color: theme.muted
+                        font.pixelSize: 11
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            visible: win.saveVisible
+            color: Qt.rgba(0, 0, 0, 0.5)
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: win.saveVisible = false
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 40, 360)
+                height: saveColumn.height + 32
+                color: theme.background
+                radius: theme.radius
+                border.width: 1
+                border.color: theme.muted
+
+                ColumnLayout {
+                    id: saveColumn
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 16
+                    spacing: 8
+
+                    Label {
+                        text: qsTr("Save position")
+                        color: theme.foreground
+                        font.bold: true
+                        font.pixelSize: 14
+                    }
+
+                    TextField {
+                        id: nameField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Name (chapter, variation)")
+                        font.pixelSize: 12
+                        onAccepted: saveButton.clicked()
+                    }
+
+                    Button {
+                        id: saveButton
+                        Layout.alignment: Qt.AlignRight
+                        text: qsTr("Save")
+                        onClicked: {
+                            backend.saveToLibrary(nameField.text);
+                            nameField.text = "";
+                            win.saveVisible = false;
+                        }
+                    }
+                }
+            }
+        }
+
+        FileDialog {
+            id: openDialog
+            fileMode: FileDialog.OpenFile
+            nameFilters: ["PGN (*.pgn)", "All files (*)"]
+            onAccepted: backend.importPgn(selectedFile.toLocalFile())
+        }
+
+        FileDialog {
+            id: saveDialog
+            fileMode: FileDialog.SaveFile
+            nameFilters: ["PGN (*.pgn)"]
+            defaultSuffix: "pgn"
+            onAccepted: backend.exportPgn(selectedFile.toLocalFile())
+        }
+
         Rectangle {
             anchors.fill: parent
             visible: win.helpVisible
@@ -557,6 +809,11 @@ ApplicationWindow {
                             ["\u2190/\u2192", qsTr("Step through the line")],
                             ["Ctrl+Shift+C", qsTr("Copy move line")],
                             ["Q/R/B/N", qsTr("Promotion choice")],
+                            ["L", qsTr("Library")],
+                            ["Ctrl+S", qsTr("Save to library")],
+                            ["Ctrl+O", qsTr("Open PGN")],
+                            ["Ctrl+E", qsTr("Export PGN")],
+                            ["", qsTr("Drag or click-click to move")],
                             ["Esc", qsTr("Cancel selection")],
                             ["Ctrl+Z", qsTr("Undo")],
                             ["Ctrl+Shift+Z", qsTr("Redo")],

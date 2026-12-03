@@ -7,8 +7,7 @@ job: place pieces, play both sides freely, and round-trip the position
 through FEN. No rules are enforced — the book is the rulebook.
 
 Follows the Omarchy theme live (colors, accent, light/dark mode, window
-rounding) and the Omarchy language (English and Russian catalogs ship in the
-binary).
+rounding) and the Omarchy language — catalogs ship for en, ru, de, es, fr, uk.
 
 The window opens tiled like any other app and scales to any size — the board
 is always a square of the smaller side, so fullscreen and wide tiles keep the
@@ -17,8 +16,10 @@ controls on screen. `Super+T` floats/tiles it; `S` pops it into a compact
 
 ## Use
 
-- **Move**: click a piece, then click the target square. Any move is legal,
-  captures included; the side to move switches automatically.
+- **Move**: drag a piece to its target, or click it and then click the target
+  square. In play mode grabbing a piece dots its legal targets. Any move is
+  legal in the editor, captures included; the side to move switches
+  automatically.
 - **Place**: pick a piece in the palette, then click squares to stamp it.
   `Esc` or a second click on the palette button leaves placement mode.
 - **Remove**: right-click a square, or stamp with the `✕` eraser.
@@ -37,6 +38,26 @@ controls on screen. `Super+T` floats/tiles it; `S` pops it into a compact
   and a translucent arrow marks the best move. The arrow lives until the next
   move or until analysis is switched off. During play the evaluation updates
   continuously without the arrow.
+
+## Library, files and sessions
+
+- `L` opens the library panel: named positions with their move lines, stored
+  in `~/.local/share/gambit/library.json`. `Ctrl+S` saves the current position
+  under a name (chapter, variation); click an entry to load it, `✕` deletes it.
+- `Ctrl+O` / `Ctrl+E` import / export PGN through the desktop file portal.
+  Import replays the moves with full legality checks; a setup FEN header is
+  honoured.
+- The session (position, line, mode, level, side) is saved automatically and
+  restored on launch, so a book study survives restarts.
+- Headless commands, no display needed:
+
+  ```sh
+  gambit fen check "<fen>"        # validate, exit 0/1
+  gambit pgn export out.pgn       # from the saved session
+  gambit pgn import in.pgn        # becomes the saved session
+  gambit library list             # names + FENs
+  gambit library export out.json  # one-file backup (e.g. into an Obsidian vault)
+  ```
 
 ## Rules and safety nets
 
@@ -77,6 +98,10 @@ Stockfish installed the app says so in the window and stays in the editor
 | `A` | Toggle analysis (edit mode) |
 | `N` | New game (play mode) |
 | `1`–`5` | Engine level (play mode) |
+| `Ctrl+O` | Import PGN |
+| `Ctrl+E` | Export PGN |
+| `L` | Library panel |
+| `Ctrl+S` | Save position to library |
 | `←` / `→` | Step back / forward through the move line |
 | `Ctrl+Shift+C` | Copy the move line (SAN) |
 | `Q`/`R`/`B`/`N` | Promotion choice (while offered) |
