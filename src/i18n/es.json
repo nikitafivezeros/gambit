@@ -82,5 +82,17 @@
   "Cannot write %1": "No puedo escribir %1",
   "Cannot read %1": "No puedo leer %1",
   "PGN contains no moves": "El PGN no contiene jugadas",
-  "Move sound on/off": "Sonido de jugada sí/no"
+  "Move sound on/off": "Sonido de jugada sí/no",
+  "Open book": "Abrir libro",
+  "Previous chapter": "Capítulo anterior",
+  "Next chapter": "Capítulo siguiente",
+  "Close book": "Cerrar libro",
+  "Click a diagram to put it on the board": "Clic en un diagrama lo coloca en el tablero",
+  "Book pane": "Panel del libro",
+  "Cannot read the diagram image": "No puedo leer la imagen del diagrama",
+  "Diagram image is too small": "La imagen del diagrama es demasiado pequeña",
+  "Diagram not recognized at %1%2": "Diagrama no reconocido en %1%2",
+  "Cannot extract %1": "No puedo extraer %1",
+  "No chapters found in %1": "No se encontraron capítulos en %1",
+  "Unsupported book format: %1": "Formato de libro no soportado: %1"
 }

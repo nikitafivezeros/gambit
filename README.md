@@ -39,6 +39,18 @@ controls on screen. `Super+T` floats/tiles it; `S` pops it into a compact
   move or until analysis is switched off. During play the evaluation updates
   continuously without the arrow.
 
+## Book pane (epub / fb2)
+
+`B` opens a book pane beside the board (the window widens); **Open book**
+picks an `.epub`, `.fb2`, `.fb2.zip` or `.xhtml` file. Epubs are extracted with
+`bsdtar` and read chapter by chapter (`‹` / `›`); fb2 is parsed from XML.
+Every diagram of the chapter appears as a clickable thumbnail under the text:
+clicking it recognizes the position (built-in shape matcher, no network, no
+LLM needed) and puts it on the board, inferring castling rights from king and
+rook placement. Diagrams are assumed white-at-bottom — the common book style;
+a black-side diagram loads mirrored, flip it with `F` afterwards if needed.
+Recognition failures are reported in the window with the offending square.
+
 ## Library, files and sessions
 
 - `L` opens the library panel: named positions with their move lines, stored
@@ -100,6 +112,7 @@ Stockfish installed the app says so in the window and stays in the editor
 | `1`–`5` | Engine level (play mode) |
 | `Ctrl+O` | Import PGN |
 | `Ctrl+E` | Export PGN |
+| `B` | Book pane (epub / fb2) |
 | `L` | Library panel |
 | `Ctrl+S` | Save position to library |
 | `←` / `→` | Step back / forward through the move line |

@@ -82,5 +82,17 @@
   "Cannot write %1": "Не можу записати %1",
   "Cannot read %1": "Не можу прочитати %1",
   "PGN contains no moves": "У PGN немає ходів",
-  "Move sound on/off": "Звук ходу увімк/вимк"
+  "Move sound on/off": "Звук ходу увімк/вимк",
+  "Open book": "Відкрити книгу",
+  "Previous chapter": "Попередній розділ",
+  "Next chapter": "Наступний розділ",
+  "Close book": "Закрити книгу",
+  "Click a diagram to put it on the board": "Клік по схемі ставить позицію на дошку",
+  "Book pane": "Книжкова панель",
+  "Cannot read the diagram image": "Не можу прочитати зображення схеми",
+  "Diagram image is too small": "Зображення схеми замале",
+  "Diagram not recognized at %1%2": "Схему не розпізнано в %1%2",
+  "Cannot extract %1": "Не можу розпакувати %1",
+  "No chapters found in %1": "У %1 не знайдено розділів",
+  "Unsupported book format: %1": "Непідтримуваний формат книги: %1"
 }

@@ -5,6 +5,8 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "book.h"
+#include "recognize.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -157,6 +159,96 @@ private slots:
         QVERIFY(!other.soundOn());
         other.toggleSound();
         other.saveSession();
+    }
+
+    void recognizeRoundTrip()
+    {
+        const QString board = Backend::startingBoard();
+        const QImage image = recognize::renderBoard(board, 480);
+        QString error;
+        QCOMPARE(recognize::fenFromImage(image, error), board);
+        // A 180-degree (black-side) view reads back reversed: orientation is
+        // assumed white-at-bottom, square colors cannot distinguish it.
+        QString reversed;
+        for (int i = 63; i >= 0; --i)
+            reversed += board.at(i);
+        QCOMPARE(recognize::fenFromImage(recognize::renderBoard(reversed, 480), error), reversed);
+    }
+
+    void recognizeMidGameAndLoadDiagram()
+    {
+        Backend backend;
+        QVERIFY(backend.applySan("e4"));
+        QVERIFY(backend.applySan("e5"));
+        QVERIFY(backend.applySan("Nf3"));
+        QVERIFY(backend.applySan("Nc6"));
+        QVERIFY(backend.applySan("Bb5"));
+        QString board;
+        for (int i = 0; i < 64; ++i)
+            board += backend.pieceAt(i);
+        QTemporaryDir dir;
+        const QString path = dir.filePath("diag.png");
+        QVERIFY(recognize::renderBoard(board, 480).save(path));
+        Backend other;
+        QVERIFY(other.loadDiagram(path));
+        QString loaded;
+        for (int i = 0; i < 64; ++i)
+            loaded += other.pieceAt(i);
+        QCOMPARE(loaded, board);
+    }
+
+    void bookFb2AndEpub()
+    {
+        QTemporaryDir dir;
+        QFile fb2(dir.filePath("book.fb2"));
+        QVERIFY(fb2.open(QIODevice::WriteOnly));
+        fb2.write("<?xml version=\"1.0\"?><FictionBook xmlns:l=\"http://www.w3.org/1999/xlink\"><description><title-info>"
+                  "<book-title>Test Book</book-title></title-info></description>"
+                  "<body><section><title><p>Chapter</p></title><p>Hello board</p>"
+                  "<image l:href=\"#i1\"/>"
+                  "<binary id=\"i1\" content-type=\"image/png\">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==</binary>"
+                  "</section></body></FictionBook>");
+        fb2.close();
+        Book book;
+        QVERIFY(book.openBook(dir.filePath("book.fb2")));
+        QCOMPARE(book.chapterCount(), 1);
+        QCOMPARE(book.bookTitle(), QString("Test Book"));
+        QVERIFY(book.bookHtml().contains("Hello board"));
+        QVERIFY(book.bookHtml().contains("diagram:0"));
+
+        QDir(dir.path()).mkpath("META-INF");
+        QDir(dir.path()).mkpath("OEBPS");
+        auto write = [&](const QString &rel, const QByteArray &data) {
+            QFile f(dir.filePath(rel));
+            if (!f.open(QIODevice::WriteOnly))
+                return false;
+            f.write(data);
+            return true;
+        };
+        QVERIFY(write("META-INF/container.xml",
+                      "<?xml version=\"1.0\"?><container><rootfiles>"
+                      "<rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/>"
+                      "</rootfiles></container>"));
+        QVERIFY(write("OEBPS/content.opf",
+                      "<?xml version=\"1.0\"?><package xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><metadata><dc:title>EPUB Book</dc:title></metadata>"
+                      "<manifest><item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/>"
+                      "<item id=\"img\" href=\"diag.png\" media-type=\"image/png\"/></manifest>"
+                      "<spine><itemref idref=\"c1\"/></spine></package>"));
+        QVERIFY(write("OEBPS/ch1.xhtml",
+                      "<html><body><p>Diagram below</p><img src=\"diag.png\"/></body></html>"));
+        QVERIFY(recognize::renderBoard(Backend::startingBoard(), 480).save(dir.filePath("OEBPS/diag.png")));
+        QProcess tar;
+        tar.start("bsdtar", {"-a", "-cf", dir.filePath("book.epub"), "-C", dir.path(), "META-INF", "OEBPS"});
+        QVERIFY(tar.waitForFinished(10000));
+        Book epub;
+        QVERIFY(epub.openBook(dir.filePath("book.epub")));
+        QCOMPARE(epub.chapterCount(), 1);
+        QCOMPARE(epub.bookTitle(), QString("EPUB Book"));
+        QVERIFY(epub.bookHtml().contains("diagram:0"));
+        QVERIFY(QFile::exists(epub.diagramPath(0)));
+        Backend backend;
+        QVERIFY(backend.loadDiagram(epub.diagramPath(0)));
+        QCOMPARE(backend.fen(), QString("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"));
     }
 
     void startingPositionFen()

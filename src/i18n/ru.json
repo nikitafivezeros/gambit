@@ -82,5 +82,17 @@
   "Cannot write %1": "Не могу записать %1",
   "Cannot read %1": "Не могу прочитать %1",
   "PGN contains no moves": "В PGN нет ходов",
-  "Move sound on/off": "Звук хода вкл/выкл"
+  "Move sound on/off": "Звук хода вкл/выкл",
+  "Open book": "Открыть книгу",
+  "Previous chapter": "Предыдущая глава",
+  "Next chapter": "Следующая глава",
+  "Close book": "Закрыть книгу",
+  "Click a diagram to put it on the board": "Клик по схеме ставит позицию на доску",
+  "Book pane": "Книжная панель",
+  "Cannot read the diagram image": "Не могу прочитать изображение схемы",
+  "Diagram image is too small": "Изображение схемы слишком маленькое",
+  "Diagram not recognized at %1%2": "Схема не распознана в %1%2",
+  "Cannot extract %1": "Не могу распаковать %1",
+  "No chapters found in %1": "В %1 не найдено глав",
+  "Unsupported book format: %1": "Неподдерживаемый формат книги: %1"
 }

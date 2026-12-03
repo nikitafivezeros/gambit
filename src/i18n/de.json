@@ -82,5 +82,17 @@
   "Cannot write %1": "%1 nicht schreibbar",
   "Cannot read %1": "%1 nicht lesbar",
   "PGN contains no moves": "PGN enthält keine Züge",
-  "Move sound on/off": "Zugton an/aus"
+  "Move sound on/off": "Zugton an/aus",
+  "Open book": "Buch öffnen",
+  "Previous chapter": "Vorheriges Kapitel",
+  "Next chapter": "Nächstes Kapitel",
+  "Close book": "Buch schließen",
+  "Click a diagram to put it on the board": "Klick auf ein Diagramm stellt es aufs Brett",
+  "Book pane": "Buchbereich",
+  "Cannot read the diagram image": "Diagrammbild nicht lesbar",
+  "Diagram image is too small": "Diagrammbild zu klein",
+  "Diagram not recognized at %1%2": "Diagramm nicht erkannt bei %1%2",
+  "Cannot extract %1": "%1 nicht entpackbar",
+  "No chapters found in %1": "Keine Kapitel in %1 gefunden",
+  "Unsupported book format: %1": "Nicht unterstütztes Buchformat: %1"
 }

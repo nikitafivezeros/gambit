@@ -5,5 +5,5 @@ TEMPLATE = app
 
 INCLUDEPATH += ../src
 
-HEADERS += ../src/backend.h ../src/theme.h ../src/translator.h
-SOURCES += gambit_tests.cpp ../src/backend.cpp ../src/theme.cpp ../src/translator.cpp
+HEADERS += ../src/backend.h ../src/book.h ../src/recognize.h ../src/theme.h ../src/translator.h
+SOURCES += gambit_tests.cpp ../src/backend.cpp ../src/book.cpp ../src/recognize.cpp ../src/theme.cpp ../src/translator.cpp

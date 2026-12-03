@@ -1,12 +1,12 @@
 # Maintainer: Nikita <nikitafivezeros@users.noreply.github.com>
 pkgname=gambit-chess
-pkgver=0.5.1
+pkgver=0.6.0
 pkgrel=1
 pkgdesc='Minimal chess board for checking positions from a book (Qt Quick, Omarchy-style)'
 arch=('x86_64' 'aarch64')
 url='https://github.com/nikitafivezeros/gambit'
 license=('MIT')
-depends=('qt6-base' 'qt6-declarative' 'qt6-wayland')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'libarchive')
 makedepends=('git' 'gcc' 'make')
 source=("git+$url.git#tag=v$pkgver")
 sha256sums=('SKIP')

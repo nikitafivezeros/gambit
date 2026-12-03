@@ -125,6 +125,7 @@ public:
     Q_INVOKABLE bool restoreSession();
     Q_INVOKABLE void saveSession();
     Q_INVOKABLE void toggleSound();
+    Q_INVOKABLE bool loadDiagram(const QString &path);
 
     static QString dataDir();
     static QVariantList readLibrary();

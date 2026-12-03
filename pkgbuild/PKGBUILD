@@ -1,10 +1,10 @@
 pkgname=gambit
-pkgver=0.5.1
+pkgver=0.6.0
 pkgrel=1
 pkgdesc='Minimal chess board for checking positions from a book'
 arch=('x86_64' 'aarch64')
 license=('MIT')
-depends=('qt6-base' 'qt6-declarative' 'qt6-wayland')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'libarchive')
 makedepends=('gcc' 'make')
 source=()
 sha256sums=()

@@ -19,6 +19,8 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
 
     property bool helpVisible: false
+    property bool bookVisible: false
+    onBookVisibleChanged: width = bookVisible ? Math.max(width, 1060) : 560
     property bool libraryVisible: false
     property bool saveVisible: false
     property int dragFrom: -1
@@ -46,6 +48,7 @@ ApplicationWindow {
     Shortcut { sequence: "P"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleMode() }
     Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleAnalysis() }
     Shortcut { sequence: "M"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: backend.toggleSound() }
+    Shortcut { sequence: "B"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus; onActivated: book.hasBook ? win.bookVisible = !win.bookVisible : bookDialog.open() }
     Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play" && !backend.promoPending; onActivated: backend.newGame() }
     Shortcut { sequence: "1"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(1) }
     Shortcut { sequence: "2"; context: Qt.ApplicationShortcut; enabled: !fenField.activeFocus && backend.mode === "play"; onActivated: backend.setLevel(2) }
@@ -75,10 +78,15 @@ ApplicationWindow {
         LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
         LayoutMirroring.childrenInherit: true
 
-        ColumnLayout {
+        RowLayout {
             anchors.fill: parent
-            anchors.margins: 14
-            spacing: 10
+            spacing: 0
+
+            ColumnLayout {
+                id: mainColumn
+                Layout.fillWidth: true
+                Layout.margins: 14
+                spacing: 10
 
             Item {
                 id: boardArea
@@ -573,6 +581,117 @@ ApplicationWindow {
             }
         }
 
+            ColumnLayout {
+                id: bookPane
+                visible: win.bookVisible
+                Layout.preferredWidth: 460
+                Layout.margins: 14
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    ToolButton {
+                        text: qsTr("Open book")
+                        font.pixelSize: 12
+                        onClicked: bookDialog.open()
+                    }
+                    ToolButton {
+                        text: "\u2039"
+                        font.pixelSize: 16
+                        enabled: book.chapterIndex > 0
+                        onClicked: book.prevChapter()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Previous chapter")
+                    }
+                    ToolButton {
+                        text: "\u203A"
+                        font.pixelSize: 16
+                        enabled: book.chapterIndex < book.chapterCount - 1
+                        onClicked: book.nextChapter()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Next chapter")
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: book.chapterTitle
+                        color: theme.foreground
+                        font.pixelSize: 12
+                        elide: Text.ElideRight
+                    }
+                    ToolButton {
+                        text: "\u2715"
+                        font.pixelSize: 12
+                        onClicked: win.bookVisible = false
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Close book")
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: book.bookTitle
+                    color: theme.muted
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                }
+
+                ScrollView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    TextEdit {
+                        id: bookView
+                        readOnly: true
+                        textFormat: TextEdit.RichText
+                        text: book.bookHtml
+                        wrapMode: TextEdit.Wrap
+                        selectByMouse: true
+                        color: theme.foreground
+                        font.pixelSize: 13
+                        onLinkActivated: function(link) {
+                            if (link.startsWith("diagram:"))
+                                backend.loadDiagram(book.diagramPath(parseInt(link.substring(8))));
+                        }
+                    }
+                }
+
+                Row {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: book.diagrams.length > 0
+
+                    Repeater {
+                        model: book.diagrams
+
+                        Image {
+                            required property string modelData
+                            source: "file://" + modelData
+                            width: 84
+                            height: 84
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.loadDiagram(parent.modelData)
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Click a diagram to put it on the board")
+                    color: theme.muted
+                    font.pixelSize: 10
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
+
         ChessPiece {
             id: dragGhost
             z: 10
@@ -760,6 +879,16 @@ ApplicationWindow {
             onAccepted: backend.exportPgn(selectedFile.toLocalFile())
         }
 
+        FileDialog {
+            id: bookDialog
+            fileMode: FileDialog.OpenFile
+            nameFilters: ["Books (*.epub *.fb2 *.zip *.html *.xhtml)", "All files (*)"]
+            onAccepted: {
+                if (book.openBook(selectedFile.toLocalFile()))
+                    win.bookVisible = true;
+            }
+        }
+
         Rectangle {
             anchors.fill: parent
             visible: win.helpVisible
@@ -806,6 +935,7 @@ ApplicationWindow {
                             ["P", qsTr("Play / edit mode")],
                             ["A", qsTr("Analyze position (edit)")],
                             ["M", qsTr("Move sound on/off")],
+                            ["B", qsTr("Book pane")],
                             ["N", qsTr("New game (play)")],
                             ["1-5", qsTr("Engine level (play)")],
                             ["\u2190/\u2192", qsTr("Step through the line")],

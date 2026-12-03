@@ -12,6 +12,7 @@
 #include <cstdio>
 
 #include "backend.h"
+#include "book.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -113,6 +114,7 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    Book book;
     backend.restoreSession();
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &backend, &Backend::saveSession);
 
@@ -121,6 +123,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("book", &book);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

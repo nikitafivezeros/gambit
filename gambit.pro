@@ -6,12 +6,16 @@ TEMPLATE = app
 
 HEADERS += \
     src/backend.h \
+    src/book.h \
+    src/recognize.h \
     src/theme.h \
     src/translator.h
 
 SOURCES += \
     src/main.cpp \
     src/backend.cpp \
+    src/book.cpp \
+    src/recognize.cpp \
     src/theme.cpp \
     src/translator.cpp
 

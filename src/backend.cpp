@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "recognize.h"
 
 #include <QClipboard>
 #include <QDateTime>
@@ -709,6 +710,28 @@ void Backend::playSound(bool capture) {
 void Backend::toggleSound() {
     m_soundOn = !m_soundOn;
     emit changed();
+}
+
+bool Backend::loadDiagram(const QString &path) {
+    const QImage image(path);
+    QString error;
+    const QString placement = recognize::fenFromImage(image, error);
+    if (placement.isEmpty()) {
+        m_error = error;
+        emit changed();
+        return false;
+    }
+    // Diagrams carry no castling rights; infer them from king/rook placement.
+    QString castling;
+    if (placement.at(60) == 'K' && placement.at(63) == 'R')
+        castling += 'K';
+    if (placement.at(60) == 'K' && placement.at(56) == 'R')
+        castling += 'Q';
+    if (placement.at(4) == 'k' && placement.at(7) == 'r')
+        castling += 'k';
+    if (placement.at(4) == 'k' && placement.at(0) == 'r')
+        castling += 'q';
+    return loadFen(boardToFen(placement, true, castling, -1, 0, 1));
 }
 
 void Backend::maybeEngineMove() {
